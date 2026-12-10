@@ -1,4 +1,4 @@
-import { missedTarget, round1, targetFor } from './metrics.ts';
+import { minutes1, missedTarget, targetFor } from './metrics.ts';
 import { EVENT_LABELS, type Contract, type MonitoringEvent, type ZohoAccount } from './types.ts';
 
 /**
@@ -20,7 +20,7 @@ export function sheetTimeToIsoUtc(ts: string): string {
 export function slackAlert(e: MonitoringEvent, c: Contract, a: ZohoAccount) {
   const late = missedTarget(e, c);
   const label = EVENT_LABELS[e.type];
-  const mins = round1(e.delayMin);
+  const mins = minutes1(e.delaySec);
   return {
     channel: SLACK_CHANNEL,
     text: `${label} at ${c.siteName}, seen ${e.seenAt} ET`,
@@ -62,6 +62,7 @@ export function slackAlert(e: MonitoringEvent, c: Contract, a: ZohoAccount) {
 export function zohoDeskTicket(e: MonitoringEvent, c: Contract, a: ZohoAccount) {
   const late = missedTarget(e, c);
   const label = EVENT_LABELS[e.type];
+  const mins = minutes1(e.delaySec);
   const due = new Date(Date.parse(sheetTimeToIsoUtc(e.reportedAt)) + 24 * 3600 * 1000).toISOString();
   return {
     subject: `${label} at ${c.siteName} (${e.seenAt.slice(0, 16)} ET)`,
@@ -76,7 +77,7 @@ export function zohoDeskTicket(e: MonitoringEvent, c: Contract, a: ZohoAccount) 
     dueDate: due,
     description: [
       `${label} seen at ${e.seenAt} ET on ${e.camera}.`,
-      `Reported to the client at ${e.reportedAt} ET, ${round1(e.delayMin)} min after it was seen (target ${targetFor(e, c)} min).`,
+      `Reported to the client at ${e.reportedAt} ET, ${mins} min after it was seen (target ${targetFor(e, c)} min).`,
       e.notes ? `Agent note: ${e.notes}` : '',
     ]
       .filter(Boolean)
@@ -85,7 +86,7 @@ export function zohoDeskTicket(e: MonitoringEvent, c: Contract, a: ZohoAccount) 
       cf_site_id: c.siteId,
       cf_event_id: e.id,
       cf_zoho_crm_account_id: a.id,
-      cf_minutes_to_report: String(round1(e.delayMin)),
+      cf_minutes_to_report: String(mins),
       cf_within_target: late ? 'No' : 'Yes',
     },
   };

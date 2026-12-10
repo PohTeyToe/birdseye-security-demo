@@ -41,12 +41,15 @@ export function parseCsvRows(text: string): string[][] {
 
 const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/;
 
-/** Minutes since epoch for a sheet timestamp. All sheet times share one zone, so only differences matter. */
-export function sheetTimeToMinutes(ts: string): number | null {
+/**
+ * Whole seconds since epoch for a sheet timestamp. All sheet times share one zone, so only differences matter.
+ * Kept in whole seconds so a difference is exact; minutes are only made when a value is shown.
+ */
+export function sheetTimeToSeconds(ts: string): number | null {
   const m = TIMESTAMP.exec(ts);
   if (!m) return null;
   const [, y, mo, d, h, mi, s] = m.map(Number);
-  return Date.UTC(y, mo - 1, d, h, mi, s) / 60000;
+  return Date.UTC(y, mo - 1, d, h, mi, s) / 1000;
 }
 
 export interface RejectedRow {
@@ -76,8 +79,8 @@ export function parseEvents(text: string): ParsedEvents {
     const get = (name: string) => (r[col(name)] ?? '').trim();
     const eventId = get('event_id');
     const type = get('event_type') as EventType;
-    const seen = sheetTimeToMinutes(get('seen_at'));
-    const reported = sheetTimeToMinutes(get('reported_at'));
+    const seen = sheetTimeToSeconds(get('seen_at'));
+    const reported = sheetTimeToSeconds(get('reported_at'));
     let reason = '';
     if (!EVENT_TYPES.includes(type)) reason = `unknown event type "${type}"`;
     else if (seen === null) reason = 'seen_at is blank or not a timestamp';
@@ -93,7 +96,7 @@ export function parseEvents(text: string): ParsedEvents {
       type,
       seenAt: get('seen_at'),
       reportedAt: get('reported_at'),
-      delayMin: (reported as number) - (seen as number),
+      delaySec: (reported as number) - (seen as number),
       camera: get('camera'),
       agentId: get('agent_id'),
       notes: get('notes'),

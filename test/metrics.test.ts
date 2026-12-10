@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsvRows, parseEvents } from '../src/lib/csv.ts';
-import { median, percentile, siteMetrics } from '../src/lib/metrics.ts';
+import { median, minutes1, onTimePct, percent1, percentile, ratio1, siteMetrics } from '../src/lib/metrics.ts';
 import type { Contract } from '../src/lib/types.ts';
 
 describe('median', () => {
@@ -20,6 +20,35 @@ describe('percentile (nearest rank)', () => {
   });
 });
 
+describe('one rounding rule: one decimal, halves up, integer math', () => {
+  it('rounds exact halves up', () => {
+    expect(ratio1(189, 60)).toBe(3.2); // 3.15
+    expect(ratio1(171, 60)).toBe(2.9); // 2.85
+    expect(ratio1(183, 60)).toBe(3.1); // 3.05
+  });
+  it('rounds everything else to the nearest tenth', () => {
+    expect(ratio1(188, 60)).toBe(3.1); // 3.133
+    expect(ratio1(190, 60)).toBe(3.2); // 3.167
+    expect(ratio1(0, 60)).toBe(0);
+  });
+  it('turns seconds into minutes, including a half-second median', () => {
+    expect(minutes1(189)).toBe(3.2);
+    expect(minutes1(171)).toBe(2.9);
+    expect(minutes1(median([180, 189]) as number)).toBe(3.1); // 184.5 s = 3.075 min
+    expect(minutes1(median([186, 192]) as number)).toBe(3.2); // 189 s
+  });
+  it('rounds a p90 of 189 s to 3.2 min', () => {
+    const delays = [60, 70, 80, 90, 100, 110, 120, 130, 189, 400];
+    expect(percentile(delays, 90)).toBe(189);
+    expect(minutes1(percentile(delays, 90) as number)).toBe(3.2);
+  });
+  it('rounds percents the same way', () => {
+    expect(percent1(403, 404)).toBe(99.8); // 99.75
+    expect(percent1(1, 16)).toBe(6.3); // 6.25
+    expect(percent1(6, 247)).toBe(2.4);
+  });
+});
+
 describe('CSV parsing', () => {
   it('keeps commas and quotes inside quoted fields', () => {
     expect(parseCsvRows('a,b\r\n"x, y","say ""hi"""\n')).toEqual([
@@ -29,9 +58,21 @@ describe('CSV parsing', () => {
   });
 
   const header = 'event_id,site_id,event_type,seen_at,reported_at,camera,agent_id,notes';
-  it('measures minutes from seen to reported, across midnight', () => {
+  it('measures whole seconds from seen to reported, across midnight', () => {
     const { events } = parseEvents(`${header}\nEV-1,S1,gate_in,2026-11-30 23:59:00,2026-12-01 00:01:30,CAM,AG,\n`);
-    expect(events[0].delayMin).toBe(2.5);
+    expect(events[0].delaySec).toBe(150);
+  });
+  // Subtracting fractional epoch minutes gave 3.149999998 and 2.849999997 here, which rounded down.
+  it('measures EV-01943 (189 s) and EV-01863 (171 s) exactly', () => {
+    const { events } = parseEvents(
+      [
+        header,
+        'EV-01943,S1,seal_check,2026-11-30 08:33:20,2026-11-30 08:36:29,CAM,AG,',
+        'EV-01863,S2,unauthorized_entry,2026-11-30 02:28:44,2026-11-30 02:31:35,CAM,AG,',
+      ].join('\n'),
+    );
+    expect(events.map((e) => e.delaySec)).toEqual([189, 171]);
+    expect(events.map((e) => minutes1(e.delaySec))).toEqual([3.2, 2.9]);
   });
   it('skips rows it cannot measure and says why', () => {
     const { events, rejected } = parseEvents(
@@ -91,8 +132,9 @@ describe('siteMetrics', () => {
     });
   });
   it('splits routine and severe with their own targets', () => {
-    expect(m.routine).toEqual({ count: 4, targetMin: 10, medianMin: 6, p90Min: 11, misses: 1, onTimePct: 75 });
-    expect(m.severe).toEqual({ count: 2, targetMin: 3, medianMin: 3.75, p90Min: 5, misses: 1, onTimePct: 50 });
+    expect(m.routine).toEqual({ count: 4, targetMin: 10, medianSec: 360, p90Sec: 660, misses: 1 });
+    expect(m.severe).toEqual({ count: 2, targetMin: 3, medianSec: 225, p90Sec: 300, misses: 1 });
+    expect([onTimePct(m.routine), onTimePct(m.severe)]).toEqual([75, 50]);
   });
   it('lists misses by minutes over their own target, worst first', () => {
     expect(m.misses.map((e) => e.id)).toEqual(['E6', 'E4']);

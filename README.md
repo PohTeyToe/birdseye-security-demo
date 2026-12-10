@@ -29,9 +29,14 @@ Two rows in the event sheet are deliberately broken (a blank report time, and a 
 
 ### Result of the real run
 
-4 of 6 Claude drafts pass. The check read 139 claims and found 2 mismatches, one each in the Ironwood and Bluewater drafts. Both say "the slowest 10 percent took X minutes or less" (4.3 and 3.5). The value is the right p90, but the direction is backwards: the slowest tenth took that long or longer. A client reading it would think every report arrived within that time.
+3 of 6 Claude drafts pass. The check read 139 claims and found 3 mismatches, in the Kestrel, Ironwood and Bluewater drafts.
 
-The first version of the check failed all 6 drafts, mostly by misreading correct text. "90 percent arrived within 3.1 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed those and added a test for each. That fix also let through the backwards "slowest 10 percent" sentence. A reviewer caught it, and the check now tests which way a p90 sentence points. The saved drafts were never regenerated or edited.
+- Ironwood and Bluewater say "the slowest 10 percent took X minutes or less" (4.3 and 3.5). The value is the right p90, but the direction is backwards: the slowest tenth took that long or longer. A client reading it would think every report arrived within that time.
+- Kestrel says 90 percent arrived within 3.1 minutes. The p90 is 189 seconds, 3.15 minutes, which rounds to 3.2. Claude repeated the 3.1 it was given, and that 3.1 was my bug (see below).
+
+The first version of the check failed all 6 drafts, mostly by misreading correct text. "90 percent arrived within 4.4 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed those and added a test for each. That fix also let through the backwards "slowest 10 percent" sentence. A reviewer caught it, and the check now tests which way a p90 sentence points. The saved drafts were never regenerated or edited.
+
+A later review found a bug in my metric code. `csv.ts` turned each timestamp into fractional epoch minutes and then subtracted, and the float error rounded some values down: 189 seconds came out as 3.1499999 minutes and showed as 3.1, and 171 seconds as 2.8 instead of 2.9. Two drafts were made from facts with those values. Times are now subtracted as whole seconds, and every shown minute and percent goes through one integer rounding rule (`ratio1` in `metrics.ts`: one decimal, halves up). The page lists, above each affected draft, which facts Claude was given that differ from the current ones.
 
 ## For developers
 
@@ -40,7 +45,7 @@ Needs Node 23.6 or newer (scripts run as TypeScript directly).
 ```sh
 npm install
 npm run dev            # local site
-npm test               # 47 tests: metric math, CSV parsing, the check, and the committed data
+npm test               # 54 tests: metric math, CSV parsing, the check, and the committed data
 npm run build          # type check, then static build into dist/
 npm run gen-data       # regenerate data/events.csv, contracts.json, zoho-accounts.json (seeded, same output every time)
 npm run draft          # rerun the AI step: one claude -p call per site, writes data/ai-drafts.json

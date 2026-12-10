@@ -1,3 +1,4 @@
+import { percent1 } from './metrics.ts';
 import type { SummaryFacts } from './summaryFacts.ts';
 import { EVENT_LABELS, type EventType } from './types.ts';
 
@@ -157,15 +158,14 @@ function buildFacts(f: SummaryFacts): Fact[] {
   }
 
   add('routine reported within target', r.reported_within_target_pct, 'percent', ['within']);
-  if (r.reported_within_target_pct !== null) {
-    add('routine missed target', Math.round((100 - r.reported_within_target_pct) * 10) / 10, 'percent', ['missed']);
-  }
+  if (r.count) add('routine missed target', percent1(r.missed_target, r.count), 'percent', ['missed']);
   return facts;
 }
 
 // ---------- Helpers ----------
 
 const decimals = (s: string) => (s.includes('.') ? s.split('.')[1].length : 0);
+/** Facts are already at one decimal, so x * 10 ** d is exact for d <= 1 and halves round up, as in ratio1. */
 const roundTo = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
 
 /** A stated value matches when it equals the fact, or the fact rounded to the same number of decimals. */

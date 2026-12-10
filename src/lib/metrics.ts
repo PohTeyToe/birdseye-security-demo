@@ -26,13 +26,28 @@ export function percentile(values: number[], p: number): number | null {
   return s[rank - 1];
 }
 
-export const round1 = (x: number): number => Math.round(x * 10) / 10;
+/**
+ * num / den to one decimal, halves rounded up, in integer math. The one rounding rule for every shown figure.
+ * num and den must be whole numbers, num >= 0 and den > 0. 189 / 60 = 3.15 gives 3.2; floats can give 3.1.
+ */
+export function ratio1(num: number, den: number): number {
+  return Math.floor((20 * num + den) / (2 * den)) / 10;
+}
 
-/** A report counts as on time when it lands at or under the target. */
+/** Seconds as minutes to one decimal. `sec` is whole, or ends in .5 when it is the median of an even list. */
+export const minutes1 = (sec: number): number => ratio1(2 * sec, 120);
+
+/** Share of `part` in `whole` as a percent to one decimal. */
+export const percent1 = (part: number, whole: number): number => ratio1(100 * part, whole);
+
+/** A report counts as on time when it lands at or under the target. Targets are whole minutes. */
 export const targetFor = (e: MonitoringEvent, c: Contract): number =>
   isSevere(e.type) ? c.severeTargetMinutes : c.routineTargetMinutes;
 
-export const missedTarget = (e: MonitoringEvent, c: Contract): boolean => e.delayMin > targetFor(e, c);
+/** Seconds past the target; zero or less means on time. */
+export const secondsOver = (e: MonitoringEvent, c: Contract): number => e.delaySec - 60 * targetFor(e, c);
+
+export const missedTarget = (e: MonitoringEvent, c: Contract): boolean => secondsOver(e, c) > 0;
 
 export const inRange = (e: MonitoringEvent, r: DateRange): boolean => {
   const day = e.seenAt.slice(0, 10);
@@ -42,11 +57,10 @@ export const inRange = (e: MonitoringEvent, r: DateRange): boolean => {
 export interface ClassStats {
   count: number;
   targetMin: number;
-  medianMin: number | null;
-  p90Min: number | null;
+  /** Seconds. Ends in .5 when the list has an even length. */
+  medianSec: number | null;
+  p90Sec: number | null;
   misses: number;
-  /** Share reported within target, 0 to 100. Null when there were no events. */
-  onTimePct: number | null;
 }
 
 export interface SiteMetrics {
@@ -59,16 +73,17 @@ export interface SiteMetrics {
   severeEvents: MonitoringEvent[];
 }
 
+/** Share reported within target, 0 to 100 at one decimal. Null when there were no events. */
+export const onTimePct = (s: ClassStats): number | null => (s.count ? percent1(s.count - s.misses, s.count) : null);
+
 function classStats(events: MonitoringEvent[], targetMin: number): ClassStats {
-  const delays = events.map((e) => e.delayMin);
-  const misses = delays.filter((d) => d > targetMin).length;
+  const delays = events.map((e) => e.delaySec);
   return {
     count: events.length,
     targetMin,
-    medianMin: median(delays),
-    p90Min: percentile(delays, 90),
-    misses,
-    onTimePct: events.length ? (100 * (events.length - misses)) / events.length : null,
+    medianSec: median(delays),
+    p90Sec: percentile(delays, 90),
+    misses: delays.filter((d) => d > 60 * targetMin).length,
   };
 }
 
@@ -87,7 +102,7 @@ export function siteMetrics(events: MonitoringEvent[], contract: Contract, range
     severe: classStats(severe, contract.severeTargetMinutes),
     misses: mine
       .filter((e) => missedTarget(e, contract))
-      .sort((a, b) => b.delayMin - targetFor(b, contract) - (a.delayMin - targetFor(a, contract))),
+      .sort((a, b) => secondsOver(b, contract) - secondsOver(a, contract)),
     severeEvents: severe.sort((a, b) => a.seenAt.localeCompare(b.seenAt)),
   };
 }

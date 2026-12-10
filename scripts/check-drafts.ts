@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { checkDraft } from '../src/lib/checkDraft.ts';
 import { SUMMARY_WEEK } from '../src/lib/data.ts';
-import { buildSummaryFacts } from '../src/lib/summaryFacts.ts';
+import { buildSummaryFacts, factChanges } from '../src/lib/summaryFacts.ts';
 import { dataPath, loadFromDisk } from './load.ts';
 
 const ds = loadFromDisk();
@@ -15,7 +15,8 @@ for (const d of saved.drafts) {
   const c = ds.contracts.find((x) => x.siteId === d.siteId);
   if (!c) throw new Error(`No contract for ${d.siteId}`);
   const facts = buildSummaryFacts(ds.events, c, ds.accountFor(c), SUMMARY_WEEK);
-  if (JSON.stringify(facts) !== JSON.stringify(d.facts)) console.log(`  ${c.siteName}: data changed since this draft was made; rerun npm run draft`);
+  const changes = factChanges(d.facts, facts);
+  if (changes.length) console.log(`  ${c.siteName}: Claude was given different facts (${changes.join('; ')}). Checked against the current facts.`);
   const r = checkDraft(d.text, facts, sites);
   const weak = r.claims.filter((x) => x.weak).length;
   console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${c.siteName}  (${r.claims.length} claims checked${weak ? `, ${weak} by value only` : ''})`);

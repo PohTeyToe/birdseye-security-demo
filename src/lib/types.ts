@@ -27,8 +27,8 @@ export interface MonitoringEvent {
   /** Local Eastern time as written in the sheet, "YYYY-MM-DD HH:MM:SS". */
   seenAt: string;
   reportedAt: string;
-  /** Minutes from seen to reported. */
-  delayMin: number;
+  /** Whole seconds from seen to reported. */
+  delaySec: number;
   camera: string;
   agentId: string;
   notes: string;

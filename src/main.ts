@@ -5,9 +5,9 @@ import zohoJson from '../data/zoho-accounts.json';
 import aiDraftsJson from '../data/ai-drafts.json';
 import { checkDraft, type CheckResult } from './lib/checkDraft.ts';
 import { FULL_PERIOD, SUMMARY_WEEK, WEEKS, loadDataset } from './lib/data.ts';
-import { inRange, missedTarget, round1, siteMetrics, targetFor, type SiteMetrics } from './lib/metrics.ts';
+import { inRange, minutes1, missedTarget, onTimePct, secondsOver, siteMetrics, targetFor, type SiteMetrics } from './lib/metrics.ts';
 import { slackAlert, zohoDeskTicket } from './lib/payloads.ts';
-import { buildSummaryFacts, type SummaryFacts } from './lib/summaryFacts.ts';
+import { buildSummaryFacts, factChanges, type SummaryFacts } from './lib/summaryFacts.ts';
 import {
   EVENT_LABELS,
   EVENT_TYPES,
@@ -39,7 +39,8 @@ const checked = ai.drafts.map((d) => {
     contract: c,
     text: d.text,
     facts,
-    stale: JSON.stringify(facts) !== JSON.stringify(d.facts),
+    given: d.facts,
+    changes: factChanges(d.facts, facts),
     result: checkDraft(d.text, facts, sites),
   };
 });
@@ -63,8 +64,9 @@ const esc = (s: unknown) =>
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDay = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}`;
 const fmtStamp = (ts: string) => `${fmtDay(ts.slice(0, 10))}, ${ts.slice(11, 16)}`;
-const fmtMin = (x: number | null) => (x === null ? 'n/a' : round1(x).toFixed(1));
-const fmtPct = (x: number | null) => (x === null ? 'n/a' : `${round1(x)}%`);
+/** Seconds shown as minutes to one decimal. */
+const fmtMin = (sec: number | null) => (sec === null ? 'n/a' : minutes1(sec).toFixed(1));
+const fmtPct = (x: number | null) => (x === null ? 'n/a' : `${x}%`);
 const fmtRange = (r: DateRange) => `${fmtDay(r.start)} to ${fmtDay(r.end)}`;
 const n = (x: number) => x.toLocaleString('en-CA');
 
@@ -77,7 +79,7 @@ function intro(): string {
     <h1>Yard report check</h1>
     <div class="intro">
       <p>Birdseye sells remote yard supervision with 99.99% reporting accuracy. An AI-written weekly report that gets one number wrong undercuts that claim right in the client's inbox. So I built the small internal tool I'd expect to own as an intern. It turns the monitoring event sheet into per-site report times, has Claude draft each client's weekly summary, and then a code check tests every number, date and site name in each draft against the computed metrics before anyone would send it.</p>
-      <p>Start with <strong>Weekly summaries</strong>: ${passCount} of ${checked.length} Claude drafts passed. The other ${checked.length - passCount} describe the slowest reports backwards, and the check points to the exact sentence. <strong>Ops</strong> and <strong>Customer success</strong> show the metrics, and <strong>Alerts</strong> shows the Slack and Zoho Desk payloads a severe event would produce. Nothing is sent, and every site, account and event here is mock data I generated. I don't know how Birdseye's real systems work. This is my reading of the job posting.</p>
+      <p>Start with <strong>Weekly summaries</strong>: ${passCount} of ${checked.length} Claude drafts passed. Two describe the slowest reports backwards. The third repeats a p90 that my own code had rounded down by mistake before Claude saw it. The check points to the exact sentence in each. <strong>Ops</strong> and <strong>Customer success</strong> show the metrics, and <strong>Alerts</strong> shows the Slack and Zoho Desk payloads a severe event would produce. Nothing is sent, and every site, account and event here is mock data I generated. I don't know how Birdseye's real systems work. This is my reading of the job posting.</p>
       <p class="disclaimer">Built from Birdseye's public job posting and website. Not made with or for Birdseye, and Birdseye isn't involved.</p>
     </div>
   </header>`;
@@ -154,7 +156,7 @@ function claimTable(r: CheckResult): string {
 }
 
 function draftCard(
-  d: { contract: Contract; text: string; facts: SummaryFacts; result: CheckResult; stale?: boolean },
+  d: { contract: Contract; text: string; facts: SummaryFacts; result: CheckResult; given: SummaryFacts; changes: string[] },
   label: string,
 ): string {
   const r = d.result;
@@ -164,7 +166,13 @@ function draftCard(
       <span class="verdict ${r.pass ? 'ok' : 'bad'}">${r.pass ? 'Pass' : 'Fail'}</span>
     </header>
     <p class="ai-label">${label}</p>
-    ${d.stale ? '<p class="warn">The data changed after this draft was made. Rerun <code>npm run draft</code>.</p>' : ''}
+    ${
+      d.changes.length
+        ? `<p class="warn">Claude was given facts that differ from the ones computed now: ${d.changes
+            .map((x) => `<code>${esc(x)}</code>`)
+            .join(', ')}. The check uses the current facts. <code>npm run draft</code> makes a fresh draft.</p>`
+        : ''
+    }
     <div class="draft-text">${highlight(d.text, r)}</div>
     ${
       r.problems.length
@@ -172,7 +180,7 @@ function draftCard(
         : `<p class="clean">${r.claims.length} claims checked, no mismatches.</p>`
     }
     <details><summary>All ${r.claims.length} checked claims</summary>${claimTable(r)}</details>
-    <details><summary>Facts the model was given</summary><pre>${esc(JSON.stringify(d.facts, null, 2))}</pre></details>
+    <details><summary>Facts the model was given</summary><pre>${esc(JSON.stringify(d.given, null, 2))}</pre></details>
   </article>`;
 }
 
@@ -189,7 +197,8 @@ function summariesView(): string {
     </div>
     <p class="legend"><mark class="ok">green</mark> matches its metric <mark class="weak">amber</mark> matches on value only, no label next to it <mark class="bad">red</mark> mismatch. Hover or tap a mark for the detail.</p>
     <details class="note"><summary>How I tested the check itself</summary>
-      <p>The first version of the check failed all 6 drafts, mostly by misreading correct text. "90 percent arrived within 3.1 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed those and added a test for each. That fix also let through "the slowest 10 percent took 4.3 minutes or less", which is backwards: the slowest tenth took that long or longer. A reviewer caught it. The check now tests which way a p90 sentence points, and it fails Claude's Ironwood and Bluewater drafts on that sentence. The drafts were never regenerated or edited.</p>
+      <p>The first version of the check failed all 6 drafts, mostly by misreading correct text. "90 percent arrived within 4.4 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed those and added a test for each. That fix also let through "the slowest 10 percent took 4.3 minutes or less", which is backwards: the slowest tenth took that long or longer. A reviewer caught it. The check now tests which way a p90 sentence points, and it fails Claude's Ironwood and Bluewater drafts on that sentence. The drafts were never regenerated or edited.</p>
+      <p>A later review found a bug in my metric code, not in the check. I turned each timestamp into fractional minutes and then subtracted, and the float error rounded some values down. Kestrel's p90 is 189 seconds, 3.15 minutes, and showed as 3.1 instead of 3.2. Claude was given 3.1 and repeated it. Times are now subtracted in whole seconds and rounded with one integer rule. With the right facts, the check fails Kestrel's draft on that 3.1. Each draft that was given an old value says so above its text.</p>
     </details>
     <div class="cards">${checked
       .map((d) => draftCard(d, `AI-drafted by Claude (<code>${esc(ai.model)}</code>), run offline on ${fmtDay(when)}, ${when.slice(0, 4)} with the Claude Code CLI. Saved as returned, not edited.`))
@@ -205,7 +214,7 @@ function opsView(): string {
   const total = ms.reduce((k, x) => k + x.m.total, 0);
   const severe = ms.reduce((k, x) => k + x.m.severe.count, 0);
   const late = ms.flatMap((x) => x.m.misses.map((e) => ({ e, c: x.c })));
-  late.sort((a, b) => b.e.delayMin - targetFor(b.e, b.c) - (a.e.delayMin - targetFor(a.e, a.c)));
+  late.sort((a, b) => secondsOver(b.e, b.c) - secondsOver(a.e, a.c));
   const severeLate = late.filter((x) => isSevere(x.e.type)).length;
 
   const head = `<tr><th class="site">Site</th>${EVENT_TYPES.map((t) => `<th>${EVENT_LABELS[t]}</th>`).join('')}<th>Total</th></tr>`;
@@ -218,13 +227,13 @@ function opsView(): string {
     )
     .join('');
 
-  const timeCell = (x: number | null, target: number) =>
-    `<td class="${x !== null && x > target ? 'over' : ''}">${fmtMin(x)}</td>`;
+  const timeCell = (sec: number | null, target: number) =>
+    `<td class="${sec !== null && sec > 60 * target ? 'over' : ''}">${fmtMin(sec)}</td>`;
   const timeRows = ms
     .map(
       ({ c, m }) => `<tr><th class="site">${esc(c.siteName)}</th>
-        ${timeCell(m.routine.medianMin, m.routine.targetMin)}${timeCell(m.routine.p90Min, m.routine.targetMin)}<td class="muted">${m.routine.targetMin}</td>
-        ${timeCell(m.severe.medianMin, m.severe.targetMin)}${timeCell(m.severe.p90Min, m.severe.targetMin)}<td class="muted">${m.severe.targetMin}</td>
+        ${timeCell(m.routine.medianSec, m.routine.targetMin)}${timeCell(m.routine.p90Sec, m.routine.targetMin)}<td class="muted">${m.routine.targetMin}</td>
+        ${timeCell(m.severe.medianSec, m.severe.targetMin)}${timeCell(m.severe.p90Sec, m.severe.targetMin)}<td class="muted">${m.severe.targetMin}</td>
         <td class="${m.routine.misses ? 'warnc' : ''}">${m.routine.misses}</td><td class="${m.severe.misses ? 'over' : ''}">${m.severe.misses}</td></tr>`,
     )
     .join('');
@@ -254,7 +263,7 @@ function opsView(): string {
               ({ e, c }) =>
                 `<tr><th class="site">${fmtStamp(e.seenAt)}</th><td>${esc(c.siteName)}</td><td class="${isSevere(e.type) ? 'hot' : ''}">${
                   EVENT_LABELS[e.type]
-                }</td><td class="over">${fmtMin(e.delayMin)}</td><td>${targetFor(e, c)}</td><td>${esc(e.camera)}</td><td>${esc(e.agentId)}</td></tr>`,
+                }</td><td class="over">${fmtMin(e.delaySec)}</td><td>${targetFor(e, c)}</td><td>${esc(e.camera)}</td><td>${esc(e.agentId)}</td></tr>`,
             )
             .join('')}</tbody></table></div>${late.length > 15 ? `<p class="hint">Showing 15 of ${late.length}.</p>` : ''}`
         : '<p>None in this period.</p>'
@@ -266,7 +275,8 @@ function opsView(): string {
 
 function csStatus(m: SiteMetrics): [string, string, string] {
   if (m.severe.misses > 0) return ['bad', 'Call the client', `${m.severe.misses} severe report${m.severe.misses > 1 ? 's' : ''} past target`];
-  if (m.routine.onTimePct !== null && m.routine.onTimePct < 99) return ['warn', 'Watch', `routine on time below 99%`];
+  const r = m.routine;
+  if (100 * (r.count - r.misses) < 99 * r.count) return ['warn', 'Watch', `routine on time below 99%`];
   return ['ok', 'On track', 'all severe reports on time, routine at or above 99%'];
 }
 
@@ -285,7 +295,7 @@ function csView(): string {
         <p class="why">${esc(why)}</p>
         <dl class="facts">
           <div><dt>Events</dt><dd>${n(m.total)}</dd></div>
-          <div><dt>Routine on time</dt><dd>${fmtPct(m.routine.onTimePct)} <small>target ${m.routine.targetMin} min</small></dd></div>
+          <div><dt>Routine on time</dt><dd>${fmtPct(onTimePct(m.routine))} <small>target ${m.routine.targetMin} min</small></dd></div>
           <div><dt>Severe on time</dt><dd>${m.severe.count ? `${m.severe.count - m.severe.misses} of ${m.severe.count}` : 'none'} <small>target ${m.severe.targetMin} min</small></dd></div>
           <div><dt>Account owner</dt><dd>${esc(a.Owner.name)}</dd></div>
         </dl>
@@ -294,7 +304,7 @@ function csView(): string {
             ? `<ul class="sev">${m.severeEvents
                 .map(
                   (e) =>
-                    `<li class="${missedTarget(e, c) ? 'late' : ''}">${fmtStamp(e.seenAt)} · ${EVENT_LABELS[e.type]} · ${fmtMin(e.delayMin)} min</li>`,
+                    `<li class="${missedTarget(e, c) ? 'late' : ''}">${fmtStamp(e.seenAt)} · ${EVENT_LABELS[e.type]} · ${fmtMin(e.delaySec)} min</li>`,
                 )
                 .join('')}</ul>`
             : ''
@@ -365,7 +375,7 @@ function alertsView(): string {
   const contractOf = (e: MonitoringEvent) => ds.contracts.find((c) => c.siteId === e.siteId) as Contract;
   if (!severe.find((e) => e.id === state.alertId)) {
     // Default to the worst miss in the period, so the first thing shown is the case that matters.
-    const worst = [...severe].sort((a, b) => b.delayMin - targetFor(b, contractOf(b)) - (a.delayMin - targetFor(a, contractOf(a))))[0];
+    const worst = [...severe].sort((a, b) => secondsOver(b, contractOf(b)) - secondsOver(a, contractOf(a)))[0];
     state.alertId = worst?.id ?? '';
   }
   const e = severe.find((x) => x.id === state.alertId);
@@ -383,7 +393,7 @@ function alertsView(): string {
           (x) =>
             `<option value="${x.id}" ${x.id === e.id ? 'selected' : ''}>${fmtStamp(x.seenAt)} · ${esc(contractOf(x).siteName)} · ${
               EVENT_LABELS[x.type]
-            } · ${fmtMin(x.delayMin)} min${missedTarget(x, contractOf(x)) ? ' (late)' : ''}</option>`,
+            } · ${fmtMin(x.delaySec)} min${missedTarget(x, contractOf(x)) ? ' (late)' : ''}</option>`,
         )
         .join('')}</select>
     </label>
