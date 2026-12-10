@@ -1,6 +1,6 @@
 # Yard report check
 
-A small internal tool for a remote yard monitoring team. It reads a sheet of monitoring events, works out how fast each client site's events were reported against its contract targets, has Claude draft each client's weekly summary, and then checks every number, date and site name in each draft against the computed metrics.
+A small internal tool for a remote yard monitoring team. It reads a sheet of monitoring events, works out how fast each client site's events were reported against its contract targets, has Claude draft each client's weekly summary, and then checks every number, date and site name in each draft against the computed metrics. A number it can't tie to a metric is listed as not checked, so a person reads it.
 
 Live: https://birdseye-security-demo.vercel.app
 
@@ -20,7 +20,7 @@ Built from Birdseye's public job posting and website. Not made with or for Birds
 
 The page has four tabs.
 
-- **Weekly summaries.** One short client summary per site for the week of Nov 30 to Dec 6, written by Claude. Drafts that failed the check are shown first. Every figure in the text is highlighted. Green means it matches the computed number for what the sentence says it is. Amber means the number matches but had no label next to it to confirm what it was. Red means it's wrong; the line under the draft says what the right number is. A draft only gets "Pass" when nothing is red.
+- **Weekly summaries.** One short client summary per site for the week of Nov 30 to Dec 6, written by Claude. Drafts that failed the check are shown first. Every figure in the text is highlighted. Green means it matches the computed number for what the sentence says it is. Amber means the number matches but had no label next to it to confirm what it was. Red means it's wrong; the line under the draft says what the right number is. Grey means the check couldn't tell what the number counts, so it lists it as not checked, with its sentence. A draft gets "Pass" only when nothing is red or grey. Grey but no red gets "Needs a read": a person reads those numbers before it goes out.
 - **Ops.** Event counts per site, and how many minutes it took from an agent seeing an event to the client getting the report. "Median" is the typical report. "p90" means 9 in 10 reports were this fast or faster. Severe events (unauthorized entries and safety incidents) have a tighter target than routine ones. Red cells are over target.
 - **Customer success.** One card per client with on-time rates, their severe events, and a status: call the client if any severe report was late, watch if routine reports dropped under 99% on time.
 - **Alerts.** Pick a severe event and see the Slack message and Zoho Desk ticket it would create, with the exact data that would be sent.
@@ -29,14 +29,17 @@ Two rows in the event sheet are deliberately broken (a blank report time, and a 
 
 ### Result of the real run
 
-3 of 6 Claude drafts pass. The check read 139 claims and found 3 mismatches, in the Kestrel, Ironwood and Bluewater drafts.
+2 of 6 Claude drafts pass, 1 needs a read and 3 fail. The check read 140 claims and found 3 mismatches, one each in the Kestrel, Ironwood and Bluewater drafts. It could not check 2 numbers, both in the Lakeshore draft.
 
 - Ironwood and Bluewater say "the slowest 10 percent took X minutes or less" (4.3 and 3.5). The value is the right p90, but the direction is backwards: the slowest tenth took that long or longer. A client reading it would think every report arrived within that time.
 - Kestrel says 90 percent arrived within 3.1 minutes. The p90 is 189 seconds, 3.15 minutes, which rounds to 3.2. Claude repeated the 3.1 it was given, and that 3.1 was my bug (see below).
+- Lakeshore has no mismatch, but "99.7 percent of routine reports met that target. One did not." and "twice on December 6" carry no label the check can read. Both are right, and a person has to confirm that.
 
 The first version of the check failed all 6 drafts, mostly by misreading correct text. "90 percent arrived within 4.4 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed those and added a test for each. That fix also let through the backwards "slowest 10 percent" sentence. A reviewer caught it, and the check now tests which way a p90 sentence points. The saved drafts were never regenerated or edited.
 
 A later review found a bug in my metric code. `csv.ts` turned each timestamp into fractional epoch minutes and then subtracted, and the float error rounded some values down: 189 seconds came out as 3.1499999 minutes and showed as 3.1, and 171 seconds as 2.8 instead of 2.9. Two drafts were made from facts with those values. Times are now subtracted as whole seconds, and every shown minute and percent goes through one integer rounding rule (`ratio1` in `metrics.ts`: one decimal, halves up). The page lists, above each affected draft, which facts Claude was given that differ from the current ones.
+
+A second review showed the check skipped number words with no label next to them, without saying so. Harbourview's draft ends "four reports missed their targets this week, two routine and two severe." Change "two routine" to "nine routine" and the draft still passed. The check now reads a bare "routine" or "severe" in a sentence about misses as a miss count for that class, so that edit fails. It also ends with a sweep: any number not tied to a fact goes on the "not checked" list, and that is what moved Lakeshore from pass to "needs a read".
 
 ## For developers
 
@@ -45,11 +48,11 @@ Needs Node 23.6 or newer (scripts run as TypeScript directly).
 ```sh
 npm install
 npm run dev            # local site
-npm test               # 54 tests: metric math, CSV parsing, the check, and the committed data
+npm test               # 66 tests: metric math, CSV parsing, the check, and the committed data
 npm run build          # type check, then static build into dist/
 npm run gen-data       # regenerate data/events.csv, contracts.json, zoho-accounts.json (seeded, same output every time)
 npm run draft          # rerun the AI step: one claude -p call per site, writes data/ai-drafts.json
-npm run check-drafts   # run the check on the saved drafts; exits 1 if any fail
+npm run check-drafts   # run the check on the saved drafts; exits 1 unless all pass clean
 ```
 
 `npm run draft` needs the Claude Code CLI installed and signed in. It doesn't read or need an API key. If you regenerate the data, rerun `npm run draft`; the page and the tests both flag drafts made from older data.
@@ -75,7 +78,10 @@ test/                     vitest
 1. Pull out site names. The draft must name its own site exactly and no other client's.
 2. Pull out dates and times of day. Each must be the week's start or end or the day of a severe event, and a date next to "unauthorized entry" must be a day one happened. A weekday written next to a date must match it.
 3. Pull out every number, in digits or words ("three", "no"). Read the words around it to decide what it claims: a seal check count, the median, the target, one event's time to report. Compare to that metric. Rounding to fewer decimals is allowed (97.6% may be written 98%); anything else is a mismatch. A p90 sentence must also point the right way: 90 percent took X or less, and the slowest 10 percent took X or more.
-4. Numbers with no label nearby are matched on value alone and shown in amber, so a reader can see which ones the check could only partly confirm.
+4. Digits with no label nearby are matched on value alone and shown in amber, so a reader can see which ones the check could only partly confirm. A number word with no label, a number in "one of the cameras", an ID like EV-01943 and an ordinal like "second" or "3rd" are listed as not checked, because the facts hold nothing to compare them to.
+5. A last sweep finds every number in the text and makes sure each sits in a claim or on the not-checked list. A test runs the same sweep with its own definition of a number on all six saved drafts.
+
+What counts as a number: any run of digits, any number word (zero to twenty, the tens, hundred, thousand, dozen, half, once, twice, none, ordinals), and "no" or "a single" when a label like "safety incidents" follows, so "no more than" is plain words. Digits inside dates and times are checked as dates and times. Only numbers that state no figure are left out, and each draft's claim table lists them: "24/7", the p90's own name ("p90", "9 in 10", "the slowest 10 percent") and "one" as a pronoun ("the one on December 2").
 
 Known limits: it reads English phrasing with regular expressions, so a new way of saying something can be misread. Most misreads show up as false alarms, which a person then reads and clears. A misread can also tie a number to the wrong metric when two metrics share a value, so a pass means every figure traces to a computed metric, not that the wording is perfect. Each fix gets a test.
 

@@ -102,9 +102,10 @@ describe('checkDraft', () => {
     expect(check(GOOD.replace('3 camera outages', 'four camera outages')).pass).toBe(false);
   });
 
-  it('does not read p90, 24/7 or "one of" as figures', () => {
-    const r = check(GOOD + ' Our team watches the yard 24/7, and one of our leads reviewed the 90th percentile.');
+  it('does not read p90 or 24/7 as figures', () => {
+    const r = check(GOOD + ' Our team watches the yard 24/7, and our lead reviewed the 90th percentile.');
     expect(r.pass).toBe(true);
+    expect(r.notFigures.map((x) => x.text)).toEqual(['p90', '24/7', '90th percentile']);
   });
 
   it('fails a draft that names another client or misnames its own site', () => {
@@ -175,6 +176,79 @@ describe('checkDraft', () => {
     it('reads "the target for those is 3 minutes" as the severe target', () => {
       const r = check(GOOD + ' Two events were severe, and the target for those is 3 minutes.');
       expect(r.claims.at(-1)?.detail).toBe('matches severe target (3 min)');
+    });
+  });
+
+  // Every number ends up checked against a fact or listed as not checked, with its sentence.
+  // A draft with a not-checked number and no mismatch gets "review", never a clean pass.
+  describe('no number is skipped without a trace', () => {
+    const unchecked = (extra: string) => {
+      const r = check(GOOD + extra);
+      expect(r.problems).toEqual([]);
+      expect(r.verdict).toBe('review');
+      expect(r.pass).toBe(false);
+      return r.unchecked.map((u) => [u.text, u.why, u.sentence]);
+    };
+
+    it('checks a bare class count in a sentence about misses ("two routine and two severe")', () => {
+      const s = ' In total, eight reports missed their targets, six routine and two severe.';
+      expect(check(GOOD + s).pass).toBe(true);
+      const r = check(GOOD + s.replace('six routine', 'nine routine'));
+      expect(r.problems.map((p) => p.detail)).toEqual([
+        'says 9 for missed; computed routine reports that missed target = 6',
+      ]);
+      expect(check(GOOD + ' The 249 events were 247 routine and 2 severe.').pass).toBe(true);
+    });
+
+    it('lists a number word with no label', () => {
+      expect(unchecked(' One did not.')).toEqual([
+        ['One', "no label next to it, so the check can't tell what it counts", 'One did not.'],
+      ]);
+    });
+
+    it('lists "one of the cameras" as part of a group, not a camera count', () => {
+      expect(unchecked(' One of the cameras went offline twice.').map((u) => u[0])).toEqual(['One', 'twice']);
+      expect(unchecked(' 2 of our cameras were down.')[0][1]).toBe("counts part of a group, which the facts don't break down");
+    });
+
+    it('lists IDs', () => {
+      expect(unchecked(' The intrusion is ticket EV-01943.')).toEqual([
+        ['EV-01943', 'an ID or code; the facts hold none', 'The intrusion is ticket EV-01943.'],
+      ]);
+    });
+
+    it('lists ordinals, in words or digits', () => {
+      expect(unchecked(' It was the second safety incident, and the 3rd this month.').map((u) => [u[0], u[1]])).toEqual([
+        ['second', 'an ordinal; the facts hold no rankings'],
+        ['3rd', 'an ordinal; the facts hold no rankings'],
+      ]);
+    });
+
+    it('lists number words it has no value for', () => {
+      expect(unchecked(' Thirty trucks were turned away.').map((u) => u[0])).toEqual(['Thirty']);
+    });
+
+    it('checks digits inside dates and times as dates and times', () => {
+      const r = check(GOOD);
+      expect(r.claims.filter((c) => c.kind === 'date' || c.kind === 'time').map((c) => c.text)).toEqual([
+        'November 30',
+        'December 6, 2026',
+        'Wednesday, December 2',
+        '1:47 a.m.',
+        'Dec 4',
+      ]);
+      expect(r.unchecked).toEqual([]);
+    });
+
+    it('reads "the one on" as a pronoun and "no more than" as plain words', () => {
+      const r = check(GOOD + ' The one on December 2 took no more than 11.6 minutes.');
+      expect(r.pass).toBe(true);
+      expect(r.notFigures.at(-1)).toMatchObject({ text: 'one', why: 'a pronoun ("the one on December 2"), not a count' });
+      expect(check(GOOD + ' The one severe event on December 2 was late.').verdict).toBe('fail');
+    });
+
+    it('fails, not reviews, when there is a mismatch too', () => {
+      expect(check(GOOD.replace('38 seal checks', '3 seal checks') + ' One did not.').verdict).toBe('fail');
     });
   });
 

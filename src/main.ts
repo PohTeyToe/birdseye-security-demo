@@ -44,11 +44,15 @@ const checked = ai.drafts.map((d) => {
     result: checkDraft(d.text, facts, sites),
   };
 });
-// Failed drafts first: they are what a reviewer needs to read.
-checked.sort((a, b) => Number(a.result.pass) - Number(b.result.pass));
+// Failed drafts first, then the ones a person has to read: they are what a reviewer needs.
+const ORDER = { fail: 0, review: 1, pass: 2 };
+checked.sort((a, b) => ORDER[a.result.verdict] - ORDER[b.result.verdict]);
 const passCount = checked.filter((d) => d.result.pass).length;
-const claimCount = checked.reduce((n, d) => n + d.result.claims.length, 0);
-const problemCount = checked.reduce((n, d) => n + d.result.problems.length, 0);
+const reviewCount = checked.filter((d) => d.result.verdict === 'review').length;
+const total = (f: (r: CheckResult) => number) => checked.reduce((k, d) => k + f(d.result), 0);
+const claimCount = total((r) => r.claims.length);
+const problemCount = total((r) => r.problems.length);
+const uncheckedCount = total((r) => r.unchecked.length);
 
 // ---------- State ----------
 
@@ -78,8 +82,10 @@ function intro(): string {
     <p class="kicker">Demo with mock data</p>
     <h1>Yard report check</h1>
     <div class="intro">
-      <p>Birdseye sells remote yard supervision with 99.99% reporting accuracy. An AI-written weekly report that gets one number wrong undercuts that claim right in the client's inbox. So I built the small internal tool I'd expect to own as an intern. It turns the monitoring event sheet into per-site report times, has Claude draft each client's weekly summary, and then a code check tests every number, date and site name in each draft against the computed metrics before anyone would send it.</p>
-      <p>Start with <strong>Weekly summaries</strong>: ${passCount} of ${checked.length} Claude drafts passed. Two describe the slowest reports backwards. The third repeats a p90 that my own code had rounded down by mistake before Claude saw it. The check points to the exact sentence in each. <strong>Ops</strong> and <strong>Customer success</strong> show the metrics, and <strong>Alerts</strong> shows the Slack and Zoho Desk payloads a severe event would produce. Nothing is sent, and every site, account and event here is mock data I generated. I don't know how Birdseye's real systems work. This is my reading of the job posting.</p>
+      <p>Birdseye sells remote yard supervision with 99.99% reporting accuracy. An AI-written weekly report that gets one number wrong undercuts that claim right in the client's inbox. So I built the small internal tool I'd expect to own as an intern. It turns the monitoring event sheet into per-site report times, has Claude draft each client's weekly summary, and then a code check tests every number, date and site name in each draft against the computed metrics before anyone would send it. A number it can't tie to a metric is listed as not checked, so a person reads it.</p>
+      <p>Start with <strong>Weekly summaries</strong>: ${passCount} of ${checked.length} Claude drafts passed. Two describe the slowest reports backwards. A third repeats a p90 that my own code had rounded down by mistake before Claude saw it. The check points to the exact sentence in each.${
+        reviewCount ? ` ${reviewCount === 1 ? 'One more has' : `${reviewCount} more have`} no mismatch but ${uncheckedCount} numbers the check couldn't read, so a person reads them first.` : ''
+      } <strong>Ops</strong> and <strong>Customer success</strong> show the metrics, and <strong>Alerts</strong> shows the Slack and Zoho Desk payloads a severe event would produce. Nothing is sent, and every site, account and event here is mock data I generated. I don't know how Birdseye's real systems work. This is my reading of the job posting.</p>
       <p class="disclaimer">Built from Birdseye's public job posting and website. Not made with or for Birdseye, and Birdseye isn't involved.</p>
     </div>
   </header>`;
@@ -128,13 +134,16 @@ function periodPicker(): string {
 // ---------- Weekly summaries ----------
 
 function highlight(text: string, r: CheckResult): string {
+  const marks = [
+    ...r.claims.map((c) => ({ ...c, cls: c.ok ? (c.weak ? 'weak' : 'ok') : 'bad' })),
+    ...r.unchecked.map((u) => ({ ...u, cls: 'unchecked', detail: `Not checked: ${u.why}` })),
+  ].sort((a, b) => a.start - b.start);
   let out = '';
   let pos = 0;
-  for (const c of r.claims) {
+  for (const c of marks) {
     if (c.start < pos || c.start < 0) continue;
-    const cls = c.ok ? (c.weak ? 'weak' : 'ok') : 'bad';
     out += esc(text.slice(pos, c.start));
-    out += `<mark class="${cls}" title="${esc(c.detail)}">${esc(text.slice(c.start, c.end))}</mark>`;
+    out += `<mark class="${c.cls}" title="${esc(c.detail)}">${esc(text.slice(c.start, c.end))}</mark>`;
     pos = c.end;
   }
   out += esc(text.slice(pos));
@@ -145,15 +154,24 @@ function highlight(text: string, r: CheckResult): string {
 }
 
 function claimTable(r: CheckResult): string {
-  return `<div class="scroll"><table class="claims"><thead><tr><th>Text</th><th>Kind</th><th>Result</th></tr></thead><tbody>${r.claims
-    .map(
-      (c) =>
-        `<tr class="${c.ok ? '' : 'row-bad'}"><td>${esc(c.text)}</td><td>${c.kind}</td><td>${c.ok ? (c.weak ? 'value only: ' : '') : '<b>Mismatch:</b> '}${esc(
-          c.detail.replace(/^matches by value only: /, ''),
-        )}</td></tr>`,
-    )
+  const rows = [
+    ...r.claims.map((c) => ({
+      start: c.start,
+      row: `<tr class="${c.ok ? '' : 'row-bad'}"><td>${esc(c.text)}</td><td>${c.kind}</td><td>${c.ok ? (c.weak ? 'value only: ' : '') : '<b>Mismatch:</b> '}${esc(
+        c.detail.replace(/^matches by value only: /, ''),
+      )}</td></tr>`,
+    })),
+    ...[...r.unchecked.map((u) => ({ ...u, kind: 'not checked' })), ...r.notFigures.map((u) => ({ ...u, kind: 'not a figure' }))].map((u) => ({
+      start: u.start,
+      row: `<tr class="row-muted"><td>${esc(u.text)}</td><td>${u.kind}</td><td>${esc(u.why)}</td></tr>`,
+    })),
+  ].sort((a, b) => a.start - b.start);
+  return `<div class="scroll"><table class="claims"><thead><tr><th>Text</th><th>Kind</th><th>Result</th></tr></thead><tbody>${rows
+    .map((x) => x.row)
     .join('')}</tbody></table></div>`;
 }
+
+const VERDICT = { pass: ['ok', 'Pass'], review: ['warn', 'Needs a read'], fail: ['bad', 'Fail'] } as const;
 
 function draftCard(
   d: { contract: Contract; text: string; facts: SummaryFacts; result: CheckResult; given: SummaryFacts; changes: string[] },
@@ -163,7 +181,7 @@ function draftCard(
   return `<article class="card draft" id="draft-${d.contract.siteId}">
     <header class="card-head">
       <div><h3>${esc(d.contract.siteName)}</h3><p class="sub">${esc(d.facts.client)} · week of ${fmtRange(SUMMARY_WEEK)}</p></div>
-      <span class="verdict ${r.pass ? 'ok' : 'bad'}">${r.pass ? 'Pass' : 'Fail'}</span>
+      <span class="verdict ${VERDICT[r.verdict][0]}">${VERDICT[r.verdict][1]}</span>
     </header>
     <p class="ai-label">${label}</p>
     ${
@@ -177,9 +195,21 @@ function draftCard(
     ${
       r.problems.length
         ? `<ul class="problems">${r.problems.map((p) => `<li><b>"${esc(p.text)}"</b>: ${esc(p.detail)}</li>`).join('')}</ul>`
-        : `<p class="clean">${r.claims.length} claims checked, no mismatches.</p>`
+        : ''
     }
-    <details><summary>All ${r.claims.length} checked claims</summary>${claimTable(r)}</details>
+    ${
+      r.unchecked.length
+        ? `<div class="unchecked-list"><p>${r.unchecked.length} ${r.unchecked.length === 1 ? 'number' : 'numbers'} not checked. A person reads ${
+            r.unchecked.length === 1 ? 'it' : 'them'
+          } before this goes out.</p><ul>${r.unchecked
+            .map((u) => `<li><b>"${esc(u.text)}"</b>: ${esc(u.why)}. In: <q>${esc(u.sentence)}</q></li>`)
+            .join('')}</ul></div>`
+        : ''
+    }
+    ${r.pass ? `<p class="clean">${r.claims.length} claims checked, 0 not checked, no mismatches.</p>` : ''}
+    <details><summary>All ${r.claims.length} checked claims, ${r.unchecked.length} not checked${
+      r.notFigures.length ? `, ${r.notFigures.length} read as not a figure` : ''
+    }</summary>${claimTable(r)}</details>
     <details><summary>Facts the model was given</summary><pre>${esc(JSON.stringify(d.given, null, 2))}</pre></details>
   </article>`;
 }
@@ -189,16 +219,19 @@ function summariesView(): string {
   const weak = checked.reduce((k, d) => k + d.result.claims.filter((c) => c.weak).length, 0);
   return `<section class="panel">
     <h2>Weekly client summaries, ${fmtRange(SUMMARY_WEEK)}</h2>
-    <p>Claude drafted one summary per site from that site's computed facts. The check then reads every number, date, time of day and site name in a draft and matches each to the metric its sentence names: a median against the median, a seal check count against seal checks, an event's time to report against that event. A draft passes only if every claim matches.</p>
+    <p>Claude drafted one summary per site from that site's computed facts. The check then reads every number, date, time of day and site name in a draft and matches each to the metric its sentence names: a median against the median, a seal check count against seal checks, an event's time to report against that event. A number it can't tie to a metric ("One did not.") is listed as not checked, with its sentence. A draft passes only if every number was checked and every claim matches. No mismatch but some numbers not checked means "Needs a read".</p>
     <div class="result-line">
-      <strong>Result of the real run:</strong> ${passCount} of ${checked.length} drafts pass. ${n(claimCount)} claims checked, ${problemCount} mismatches${
+      <strong>Result of the real run:</strong> ${passCount} of ${checked.length} drafts pass, ${reviewCount} ${reviewCount === 1 ? 'needs' : 'need'} a read, ${
+        checked.length - passCount - reviewCount
+      } fail. ${n(claimCount)} claims checked, ${uncheckedCount} numbers not checked, ${problemCount} mismatches${
         weak ? `, ${weak} matched on value only` : ''
       }.
     </div>
-    <p class="legend"><mark class="ok">green</mark> matches its metric <mark class="weak">amber</mark> matches on value only, no label next to it <mark class="bad">red</mark> mismatch. Hover or tap a mark for the detail.</p>
+    <p class="legend"><mark class="ok">green</mark> matches its metric <mark class="weak">amber</mark> matches on value only, no label next to it <mark class="bad">red</mark> mismatch <mark class="unchecked">grey</mark> not checked. Hover or tap a mark for the detail.</p>
     <details class="note"><summary>How I tested the check itself</summary>
       <p>The first version of the check failed all 6 drafts, mostly by misreading correct text. "90 percent arrived within 4.4 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed those and added a test for each. That fix also let through "the slowest 10 percent took 4.3 minutes or less", which is backwards: the slowest tenth took that long or longer. A reviewer caught it. The check now tests which way a p90 sentence points, and it fails Claude's Ironwood and Bluewater drafts on that sentence. The drafts were never regenerated or edited.</p>
       <p>A later review found a bug in my metric code, not in the check. I turned each timestamp into fractional minutes and then subtracted, and the float error rounded some values down. Kestrel's p90 is 189 seconds, 3.15 minutes, and showed as 3.1 instead of 3.2. Claude was given 3.1 and repeated it. Times are now subtracted in whole seconds and rounded with one integer rule. With the right facts, the check fails Kestrel's draft on that 3.1. Each draft that was given an old value says so above its text.</p>
+      <p>A second review found a gap in the check. A number word with no label next to it was skipped without a trace. Harbourview's draft ends "two routine and two severe", and changing it to "nine routine" still passed. The check now reads a bare "routine" or "severe" in a sentence about misses as a miss count, so that edit fails. It also ends with a sweep that puts any number it couldn't tie to a fact on a "not checked" list. That moved Lakeshore's draft from pass to "Needs a read": "One did not." and "twice on December 6" are right, but the check can't prove it.</p>
     </details>
     <div class="cards">${checked
       .map((d) => draftCard(d, `AI-drafted by Claude (<code>${esc(ai.model)}</code>), run offline on ${fmtDay(when)}, ${when.slice(0, 4)} with the Claude Code CLI. Saved as returned, not edited.`))

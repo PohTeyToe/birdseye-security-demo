@@ -7,7 +7,10 @@ import { EVENT_LABELS, type EventType } from './types.ts';
  * Every number, date, time of day and site name in the text is pulled out and matched.
  * Numbers are matched to the metric their sentence names (a median against the median,
  * a seal check count against seal checks), not just to any fact with the same value.
- * A draft passes only if every claim matches and it names its own site exactly.
+ * A number the check can't tie to a fact is listed as not checked, with its sentence.
+ * A final sweep makes sure no number is left out of both lists.
+ * Verdict: "fail" if any claim is wrong, "review" if none is wrong but some number was
+ * not checked, "pass" only when every number was checked and matched.
  */
 
 export type ClaimKind = 'number' | 'date' | 'time' | 'site';
@@ -23,10 +26,27 @@ export interface Claim {
   detail: string;
 }
 
+/** A number the check did not compare to a fact, and why. */
+export interface Skip {
+  text: string;
+  start: number;
+  end: number;
+  sentence: string;
+  why: string;
+}
+
+export type Verdict = 'pass' | 'review' | 'fail';
+
 export interface CheckResult {
+  verdict: Verdict;
+  /** True only for a clean pass: no mismatch and nothing left unchecked. */
   pass: boolean;
   claims: Claim[];
   problems: Claim[];
+  /** Numbers that may state a figure but could not be tied to one. A person reads these. */
+  unchecked: Skip[];
+  /** Numbers that state no figure of their own: 24/7, the p90's name, "the one" as a pronoun. */
+  notFigures: Skip[];
 }
 
 export interface SiteName {
@@ -111,7 +131,7 @@ function p90DirectionError(back: string, fwd: string): string | undefined {
 }
 
 const WORD_NUMBERS: Record<string, number> = {
-  no: 0, zero: 0, one: 1, single: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
+  no: 0, none: 0, zero: 0, one: 1, single: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
   nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
   seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
 };
@@ -121,6 +141,20 @@ const MONTHS: Record<string, number> = {
 };
 const MONTH_RE =
   '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+/**
+ * What counts as a number: any run of digits, and any number word. "no" and "single" are left out
+ * here because they are numbers only when a count label follows them, which step 5 decides.
+ */
+const ORDINAL_WORD =
+  '(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|(?:thir|four|fif|six|seven|eigh|nine)teenth|twentieth)';
+const ANY_NUMBER = new RegExp(
+  `\\d+(?:[.,:/]\\d+)*(?:st|nd|rd|th)?|\\b(?:${Object.keys(WORD_NUMBERS)
+    .filter((w) => w !== 'no' && w !== 'single')
+    .join('|')}|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|half|once|twice|${ORDINAL_WORD})\\b`,
+  'g',
+);
+const ORDINAL = new RegExp(`^(?:\\d+(?:st|nd|rd|th)|${ORDINAL_WORD})$`);
+
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const WEEKDAY_RE = '(?:(sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?\\.?,?\\s+(?:the\\s+)?)?';
 
@@ -243,6 +277,12 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
     }
     return best?.type;
   };
+  const unchecked: Skip[] = [];
+  const notFigures: Skip[] = [];
+  const skip = (list: Skip[], start: number, end: number, why: string) => {
+    const s = sentenceOf(start);
+    list.push({ text: text.slice(start, end), start, end, sentence: text.slice(s.start, s.end + 1).trim(), why });
+  };
   const dateClaims: { iso: string; start: number }[] = [];
   /** The last date written before position i in the same sentence. */
   const dateBefore = (i: number) => {
@@ -272,9 +312,16 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
     }
   }
 
-  // 2. Phrases that hold digits but are not figures to check.
-  for (const re of [/24\/7/g, ...P90_PHRASES]) {
-    for (const m of lower.matchAll(re)) mask(m.index, m.index + m[0].length);
+  // 2. Phrases that hold digits but state no figure, and IDs, which the facts don't hold.
+  for (const [re, why] of [[/24\/7/g, 'means always'], ...P90_PHRASES.map((r) => [r, 'names the p90; the value after it is checked'])] as [RegExp, string][]) {
+    for (const m of lower.matchAll(re)) {
+      mask(m.index, m.index + m[0].length);
+      skip(notFigures, m.index, m.index + m[0].length, why);
+    }
+  }
+  for (const m of masked().matchAll(/\b[a-z]+-?\d[\w-]*/g)) {
+    mask(m.index, m.index + m[0].length);
+    skip(unchecked, m.index, m.index + m[0].length, 'an ID or code; the facts hold none');
   }
 
   // 3. Dates. Collected first, then judged, so a sentence's other dates are known.
@@ -431,20 +478,41 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
         next && next.index < sentence.end && /^\s*of\s+(?:the\s+)?$/.test(fwd)
           ? lower.slice(next.index + next[0].length, sentence.end).split(/[,:()]/)[0]
           : undefined;
+      // "one of the cameras" counts part of a group, and the facts don't split groups.
+      if (!labelAfterNext && /^\s*of\b/.test(fwd)) {
+        skip(unchecked, start, end, "counts part of a group, which the facts don't break down");
+        return;
+      }
       // Number words only count as claims when a label follows within a few words.
       const window = labelAfterNext ?? (isWord ? fwdClause.split(/\s+/).slice(0, 6).join(' ') : fwdClause);
-      const tag = denominator
-        ? 'total'
-        : earliest(SPECIFIC_COUNT_WORDS, window) ??
-          firstInOrder(GENERIC_COUNT_WORDS, window) ??
-          (isWord ? undefined : earliest(SPECIFIC_COUNT_WORDS, backClause) ?? firstInOrder(GENERIC_COUNT_WORDS, backClause));
+      const specific = denominator ? 'total' : earliest(SPECIFIC_COUNT_WORDS, window);
+      // "four reports missed, two routine and two severe": a bare class word counts that class,
+      // and takes the miss label when the sentence is about misses.
+      const bareClass = specific ? undefined : /^\s*(routine|severe)\b/.exec(window)?.[1];
+      const bareMissed = bareClass !== undefined && MISSED_RE.test(lower.slice(sentence.start, start));
+      const tag =
+        specific ??
+        (bareClass && (bareMissed ? 'missed' : bareClass)) ??
+        firstInOrder(GENERIC_COUNT_WORDS, window) ??
+        (isWord ? undefined : earliest(SPECIFIC_COUNT_WORDS, backClause) ?? firstInOrder(GENERIC_COUNT_WORDS, backClause));
       if (!tag) {
-        if (isWord) return;
-        weak = true;
+        if (!isWord) {
+          weak = true;
+        } else if (t[3] === 'no' || t[3] === 'single') {
+          return; // "no more than", "a single": ordinary words unless a count label follows.
+        } else if (t[3] === 'one' && /\b(?:the|this|that|each|which|any|every)\s+$/.test(lower.slice(sentence.start, start))) {
+          skip(notFigures, start, end, 'a pronoun ("the one on December 2"), not a count');
+          return;
+        } else {
+          skip(unchecked, start, end, "no label next to it, so the check can't tell what it counts");
+          return;
+        }
       } else {
         label = tag;
-        candidates = candidates.filter((f) => f.tags.includes(tag));
-        if (tag === 'missed' || tag === 'total') {
+        // A count of severe events is not a count of severe misses, even when the two are equal.
+        candidates = candidates.filter((f) => f.tags.includes(tag) && (tag === 'missed' || !f.tags.includes('missed')));
+        if (bareMissed) narrow(bareClass);
+        else if (tag === 'missed' || tag === 'total') {
           const cls = classNear(lower, sentence.start, Math.min(sentence.end, end + window.length + 1), start);
           if (cls) narrow(cls);
         }
@@ -499,7 +567,20 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
     );
   });
 
-  claims.sort((a, b) => a.start - b.start);
+  // 6. The sweep: every number in the text must now sit inside a claim, an unchecked entry or a non-figure.
+  const seen = new Uint8Array(text.length);
+  for (const c of [...claims, ...unchecked, ...notFigures]) if (c.start >= 0) seen.fill(1, c.start, c.end);
+  for (const m of lower.matchAll(ANY_NUMBER)) {
+    const end = m.index + m[0].length;
+    if (!seen.subarray(m.index, end).includes(0)) continue;
+    skip(unchecked, m.index, end, ORDINAL.test(m[0]) ? 'an ordinal; the facts hold no rankings' : 'a number the check does not read');
+  }
+
+  const byStart = (a: { start: number }, b: { start: number }) => a.start - b.start;
+  claims.sort(byStart);
+  unchecked.sort(byStart);
+  notFigures.sort(byStart);
   const problems = claims.filter((c) => !c.ok);
-  return { pass: problems.length === 0, claims, problems };
+  const verdict: Verdict = problems.length ? 'fail' : unchecked.length ? 'review' : 'pass';
+  return { verdict, pass: verdict === 'pass', claims, problems, unchecked, notFigures };
 }

@@ -154,6 +154,12 @@ mark.bad { background: var(--bad-soft); box-shadow: inset 0 -2px 0 #e58c84; font
 .problems { margin: 10px 0 0; padding: 8px 10px 8px 26px; background: var(--bad-soft); border-radius: 8px; font-size: 13px; }
 .problems li + li { margin-top: 4px; }
 .clean { font-size: 13px; color: var(--ok); margin: 10px 0 0; font-weight: 600; }
+mark.unchecked { background: #eceff2; box-shadow: inset 0 -2px 0 #9aa6b1; }
+.unchecked-list { margin: 10px 0 0; padding: 8px 10px; background: var(--warn-soft); border-radius: 8px; font-size: 13px; }
+.unchecked-list p { margin: 0 0 4px; font-weight: 600; color: var(--warn); }
+.unchecked-list ul { margin: 0; padding-left: 16px; }
+.unchecked-list li + li { margin-top: 4px; }
+.row-muted td { color: var(--muted); }
 
 .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }

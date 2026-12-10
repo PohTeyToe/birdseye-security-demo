@@ -51,11 +51,58 @@ describe('committed data', () => {
   // The real result on the saved, unedited Claude drafts. Two state the p90 backwards
   // ("the slowest 10 percent took X minutes or less"). Kestrel's repeats the p90 it was given, 3.1,
   // which was rounded the wrong way before the fix; the right value is 3.2.
-  const expectedProblems: Record<string, string[]> = { S1: ['3.1'], S3: ['4.3'], S4: ['3.5'] };
-  for (const d of saved.drafts as { siteId: string; site: string; text: string }[]) {
-    const want = expectedProblems[d.siteId] ?? [];
-    it(`Claude draft for ${d.site} ${want.length ? `fails on ${want.join(', ')}` : 'passes'}`, () => {
-      expect(checkDraft(d.text, factsFor(d.siteId), sites).problems.map((p) => p.text)).toEqual(want);
+  // Lakeshore has no mismatch, but "One did not." and "twice on December 6" carry no label the check
+  // can read, so it gets "review" instead of a pass.
+  const expected: Record<string, { verdict: string; problems?: string[]; unchecked?: string[] }> = {
+    S1: { verdict: 'fail', problems: ['3.1'] },
+    S2: { verdict: 'review', unchecked: ['One', 'twice'] },
+    S3: { verdict: 'fail', problems: ['4.3'] },
+    S4: { verdict: 'fail', problems: ['3.5'] },
+    S5: { verdict: 'pass' },
+    S6: { verdict: 'pass' },
+  };
+  const drafts = saved.drafts as { siteId: string; site: string; text: string }[];
+  for (const d of drafts) {
+    const want = expected[d.siteId];
+    it(`Claude draft for ${d.site}: ${want.verdict}`, () => {
+      const r = checkDraft(d.text, factsFor(d.siteId), sites);
+      expect([r.verdict, r.problems.map((p) => p.text), r.unchecked.map((u) => u.text)]).toEqual([
+        want.verdict,
+        want.problems ?? [],
+        want.unchecked ?? [],
+      ]);
     });
   }
+
+  it('counts 140 claims, 3 mismatches and 2 unchecked numbers across the six drafts', () => {
+    const rs = drafts.map((d) => checkDraft(d.text, factsFor(d.siteId), sites));
+    const sum = (f: (r: (typeof rs)[number]) => number) => rs.reduce((n, r) => n + f(r), 0);
+    expect([sum((r) => r.claims.length), sum((r) => r.problems.length), sum((r) => r.unchecked.length)]).toEqual([140, 3, 2]);
+  });
+
+  // Its own definition of a number, kept apart from the check's, so a gap in the check shows up here.
+  const NUMBER =
+    /\d+|\b(?:none|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|half|once|twice|first|second|third|\w+th)\b/gi;
+  it('leaves no number in any saved draft neither checked nor listed', () => {
+    for (const d of drafts) {
+      const r = checkDraft(d.text, factsFor(d.siteId), sites);
+      const spans = [...r.claims, ...r.unchecked, ...r.notFigures].filter((c) => c.start >= 0);
+      const loose = [...d.text.matchAll(NUMBER)]
+        .filter((m) => !/^(?:month|week|north|south|path|truth|both|with|worth|health|growth|depth|length)$/i.test(m[0]))
+        .filter((m) => !spans.some((c) => c.start <= m.index && m.index + m[0].length <= c.end))
+        .map((m) => m[0]);
+      expect(loose, d.site).toEqual([]);
+    }
+  });
+
+  // Review finding: a number word with no label next to it was skipped without a trace.
+  it('fails Harbourview\'s draft when its routine miss count is changed', () => {
+    const d = (saved.drafts as { siteId: string; text: string }[]).find((x) => x.siteId === 'S6')!;
+    const text = d.text.replace('two routine and two severe', 'nine routine and two severe');
+    expect(text).not.toBe(d.text);
+    const r = checkDraft(text, factsFor('S6'), sites);
+    expect(r.pass).toBe(false);
+    expect(r.problems.map((p) => p.text)).toEqual(['nine']);
+    expect(r.problems[0].detail).toContain('routine reports that missed target = 2');
+  });
 });
