@@ -80,9 +80,34 @@ const P90_PHRASES = [
   /\b90th percentile\b/g,
   /\b(?:9|nine) (?:in|out of) (?:10|ten)\b/g,
   /\b90 ?(?:percent|%)(?= (?:of [a-z ]{1,30}?)?(?:arrived|were|was|reached|took|came|landed|got|within|in under))/g,
-  /\bslowest 10 ?(?:percent|%)/g,
+  /\bslowest (?:10 ?(?:percent|%)|tenth)/g,
 ];
 const P90_WORDS = /\bp90\b|90th percentile|\b(?:9|nine) (?:in|out of) (?:10|ten)\b|\b90 ?(?:percent|%)|\bslowest\b/;
+
+/**
+ * The p90 is an upper bound for the fastest 90% and a lower bound for the slowest 10%.
+ * "90 percent arrived within X" and "the slowest 10 percent took X or more" are right;
+ * "the slowest 10 percent took X or less" and "90 percent took X or more" are backwards.
+ */
+const P90_FAST_SUBJECT = /\b(?:9|nine) (?:in|out of) (?:10|ten)\b|\b90 ?(?:percent|%)/;
+const P90_SLOW_SUBJECT = /\bslowest (?:10 ?(?:percent|%)|tenth)/;
+const UPPER_BEFORE = /\b(?:within|under|in under|at most|no more than|up to|less than)\s*$/;
+const LOWER_BEFORE = /\b(?:at least|over|more than|longer than|no less than)\s*$/;
+const UPPER_AFTER = /^\s*-?\s*(?:minutes?|mins?)\s+or\s+(?:less|fewer|faster|under|sooner)\b/;
+const LOWER_AFTER = /^\s*-?\s*(?:minutes?|mins?)\s+or\s+(?:more|longer|over|slower)\b/;
+
+/** Returns a reason when a p90 sentence states the bound in the wrong direction. */
+function p90DirectionError(back: string, fwd: string): string | undefined {
+  const upper = UPPER_BEFORE.test(back) || UPPER_AFTER.test(fwd);
+  const lower = LOWER_BEFORE.test(back) || LOWER_AFTER.test(fwd);
+  if (P90_SLOW_SUBJECT.test(back) && upper && !lower) {
+    return 'states the p90 backwards: the slowest 10% took this long or longer, not this long or less';
+  }
+  if (P90_FAST_SUBJECT.test(back) && lower && !upper) {
+    return 'states the p90 backwards: 90% took this long or less, not this long or more';
+  }
+  return undefined;
+}
 
 const WORD_NUMBERS: Record<string, number> = {
   no: 0, zero: 0, one: 1, single: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
@@ -396,6 +421,7 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
     };
     let label = '';
     let weak = false;
+    let directionError: string | undefined;
 
     if (unit === 'count') {
       // "6 of 247 missed": the second number is a total, and the first takes the label after it.
@@ -433,6 +459,7 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
         /\b(?:target|goal|sla|limit)\b[\w\s]{0,20}?\b(?:is|was|of|at)\s*$/.test(back);
       const stat = isTarget ? 'target' : /\bmedian\b/.test(back) ? 'median' : P90_WORDS.test(back) ? 'p90' : 'event';
       label = stat;
+      if (stat === 'p90') directionError = p90DirectionError(back, fwd);
       if (stat === 'event') {
         // Pin the event by the date and type written in the same sentence. Unpinned means value-only.
         const date = dateBefore(start);
@@ -452,6 +479,10 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
       scale === 1 ? sameValue(stated, numText, f.value) : Math.abs(stated - f.value) <= (scale < 1 ? 3 / 60 : 3),
     );
     const unitWord = unit === 'percent' ? '%' : unit === 'minutes' ? ' min' : '';
+    if (hit && directionError) {
+      claim('number', start, end, false, `value matches ${hit.label} (${hit.value}${unitWord}) but ${directionError}`);
+      return;
+    }
     claim(
       'number',
       start,

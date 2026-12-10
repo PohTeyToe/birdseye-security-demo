@@ -15,13 +15,12 @@ Built from Birdseye's public job posting and website. Not made with or for Birds
 | Slack and Zoho Desk payloads | **Real shapes, never sent.** Slack [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage) with [Block Kit](https://docs.slack.dev/reference/block-kit/blocks) blocks, and the Zoho Desk [Create a ticket](https://desk.zoho.com/DeskAPIDocument#Tickets#Tickets_Createaticket) body. There are no keys or tokens anywhere in this repo. |
 | Weekly summaries | **Real Claude output.** Drafted once, offline, with the Claude Code CLI (`claude -p --model claude-sonnet-5-5`), saved to `data/ai-drafts.json` exactly as returned. |
 | The check, the metrics, the tests | **Real code**, run in your browser on every page load and in `npm test`. |
-| The bad draft at the bottom of the summaries tab | **Hand-made** (`data/hand-made-bad-draft.json`). All six Claude drafts passed, so I wrote one with three planted mistakes to show what the check catches. |
 
 ## For readers who don't code
 
 The page has four tabs.
 
-- **Weekly summaries.** One short client summary per site for the week of Nov 30 to Dec 6, written by Claude. Every figure in the text is highlighted. Green means it matches the computed number for what the sentence says it is. Amber means the number matches but had no label next to it to confirm what it was. Red means it's wrong; the line under the draft says what the right number is. A draft only gets "Pass" when nothing is red.
+- **Weekly summaries.** One short client summary per site for the week of Nov 30 to Dec 6, written by Claude. Drafts that failed the check are shown first. Every figure in the text is highlighted. Green means it matches the computed number for what the sentence says it is. Amber means the number matches but had no label next to it to confirm what it was. Red means it's wrong; the line under the draft says what the right number is. A draft only gets "Pass" when nothing is red.
 - **Ops.** Event counts per site, and how many minutes it took from an agent seeing an event to the client getting the report. "Median" is the typical report. "p90" means 9 in 10 reports were this fast or faster. Severe events (unauthorized entries and safety incidents) have a tighter target than routine ones. Red cells are over target.
 - **Customer success.** One card per client with on-time rates, their severe events, and a status: call the client if any severe report was late, watch if routine reports dropped under 99% on time.
 - **Alerts.** Pick a severe event and see the Slack message and Zoho Desk ticket it would create, with the exact data that would be sent.
@@ -30,9 +29,9 @@ Two rows in the event sheet are deliberately broken (a blank report time, and a 
 
 ### Result of the real run
 
-All 6 Claude drafts pass: 139 claims checked, 0 mismatches.
+4 of 6 Claude drafts pass. The check read 139 claims and found 2 mismatches, one each in the Ironwood and Bluewater drafts. Both say "the slowest 10 percent took X minutes or less" (4.3 and 3.5). The value is the right p90, but the direction is backwards: the slowest tenth took that long or longer. A client reading it would think every report arrived within that time.
 
-The first version of the check failed all 6. Every flag was the checker misreading correct text: "90 percent arrived within 3.1 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed the parser, added a test for each phrasing (`test/checkDraft.test.ts`, "phrasings from real drafts"), and reran it on the same saved drafts. The drafts were not regenerated or edited. The hand-made draft fails on all three planted mistakes.
+The first version of the check failed all 6 drafts, mostly by misreading correct text. "90 percent arrived within 3.1 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed those and added a test for each. That fix also let through the backwards "slowest 10 percent" sentence. A reviewer caught it, and the check now tests which way a p90 sentence points. The saved drafts were never regenerated or edited.
 
 ## For developers
 
@@ -41,7 +40,7 @@ Needs Node 23.6 or newer (scripts run as TypeScript directly).
 ```sh
 npm install
 npm run dev            # local site
-npm test               # 46 tests: metric math, CSV parsing, the check, and the committed data
+npm test               # 47 tests: metric math, CSV parsing, the check, and the committed data
 npm run build          # type check, then static build into dist/
 npm run gen-data       # regenerate data/events.csv, contracts.json, zoho-accounts.json (seeded, same output every time)
 npm run draft          # rerun the AI step: one claude -p call per site, writes data/ai-drafts.json
@@ -70,7 +69,7 @@ test/                     vitest
 
 1. Pull out site names. The draft must name its own site exactly and no other client's.
 2. Pull out dates and times of day. Each must be the week's start or end or the day of a severe event, and a date next to "unauthorized entry" must be a day one happened. A weekday written next to a date must match it.
-3. Pull out every number, in digits or words ("three", "no"). Read the words around it to decide what it claims: a seal check count, the median, the target, one event's time to report. Compare to that metric. Rounding to fewer decimals is allowed (97.6% may be written 98%); anything else is a mismatch.
+3. Pull out every number, in digits or words ("three", "no"). Read the words around it to decide what it claims: a seal check count, the median, the target, one event's time to report. Compare to that metric. Rounding to fewer decimals is allowed (97.6% may be written 98%); anything else is a mismatch. A p90 sentence must also point the right way: 90 percent took X or less, and the slowest 10 percent took X or more.
 4. Numbers with no label nearby are matched on value alone and shown in amber, so a reader can see which ones the check could only partly confirm.
 
 Known limits: it reads English phrasing with regular expressions, so a new way of saying something can be misread. Most misreads show up as false alarms, which a person then reads and clears. A misread can also tie a number to the wrong metric when two metrics share a value, so a pass means every figure traces to a computed metric, not that the wording is perfect. Each fix gets a test.

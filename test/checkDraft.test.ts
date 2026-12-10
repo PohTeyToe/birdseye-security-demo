@@ -126,17 +126,38 @@ describe('checkDraft', () => {
     expect(last?.weak).toBe(true);
   });
 
-  // Phrasings from the first real run of the drafts. Each one is correct and was wrongly flagged
-  // by the first version of this check; these tests keep it from coming back.
+  // Phrasings from the first real run of the drafts. The correct ones were wrongly flagged by the
+  // first version of this check; the p90 direction tests cover a real mistake in two drafts.
   describe('phrasings from real drafts', () => {
     it('reads "90 percent arrived within X minutes" as the p90', () => {
       const r = check(GOOD.replace('and a p90 of 4.3 minutes', 'and 90 percent arrived within 4.3 minutes'));
       expect(r.pass).toBe(true);
       expect(r.claims.find((c) => c.text === '4.3')?.detail).toContain('routine p90');
     });
-    it('reads "the slowest 10 percent took X minutes or less" as the p90', () => {
-      expect(check(GOOD + ' The slowest 10 percent took 4.3 minutes or less.').pass).toBe(true);
-      expect(check(GOOD + ' The slowest 10 percent took 3.9 minutes or less.').pass).toBe(false);
+    it('passes the p90 stated in the right direction', () => {
+      for (const s of [
+        ' The slowest 10 percent took 4.3 minutes or more.',
+        ' The slowest 10 percent took at least 4.3 minutes.',
+        ' 9 in 10 reports arrived within 4.3 minutes.',
+        ' 90 percent took 4.3 minutes or less.',
+      ]) {
+        expect(check(GOOD + s).problems).toEqual([]);
+      }
+    });
+    it('fails the p90 stated backwards, even with the right value', () => {
+      for (const s of [
+        ' The slowest 10 percent took 4.3 minutes or less.',
+        ' The slowest 10 percent arrived within 4.3 minutes.',
+        ' 90 percent took 4.3 minutes or more.',
+        ' 90 percent took at least 4.3 minutes.',
+      ]) {
+        const r = check(GOOD + s);
+        expect(r.problems).toHaveLength(1);
+        expect(r.problems[0].detail).toContain('states the p90 backwards');
+      }
+    });
+    it('still fails a wrong p90 value', () => {
+      expect(check(GOOD + ' The slowest 10 percent took 3.9 minutes or more.').pass).toBe(false);
     });
     it('reads a measured time next to the word "target" as the time, not the target', () => {
       const r = check(GOOD + ' The unauthorized entry on December 2 reached you in 11.6 minutes and missed the target.');

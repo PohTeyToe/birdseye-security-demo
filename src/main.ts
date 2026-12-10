@@ -3,7 +3,6 @@ import eventsCsv from '../data/events.csv?raw';
 import contractsJson from '../data/contracts.json';
 import zohoJson from '../data/zoho-accounts.json';
 import aiDraftsJson from '../data/ai-drafts.json';
-import handMadeJson from '../data/hand-made-bad-draft.json';
 import { checkDraft, type CheckResult } from './lib/checkDraft.ts';
 import { FULL_PERIOD, SUMMARY_WEEK, WEEKS, loadDataset } from './lib/data.ts';
 import { inRange, missedTarget, round1, siteMetrics, targetFor, type SiteMetrics } from './lib/metrics.ts';
@@ -44,11 +43,8 @@ const checked = ai.drafts.map((d) => {
     result: checkDraft(d.text, facts, sites),
   };
 });
-const handMade = (() => {
-  const c = ds.contracts.find((x) => x.siteId === handMadeJson.siteId) as Contract;
-  const facts = buildSummaryFacts(ds.events, c, ds.accountFor(c), SUMMARY_WEEK);
-  return { contract: c, text: handMadeJson.text, facts, result: checkDraft(handMadeJson.text, facts, sites) };
-})();
+// Failed drafts first: they are what a reviewer needs to read.
+checked.sort((a, b) => Number(a.result.pass) - Number(b.result.pass));
 const passCount = checked.filter((d) => d.result.pass).length;
 const claimCount = checked.reduce((n, d) => n + d.result.claims.length, 0);
 const problemCount = checked.reduce((n, d) => n + d.result.problems.length, 0);
@@ -81,7 +77,7 @@ function intro(): string {
     <h1>Yard report check</h1>
     <div class="intro">
       <p>Birdseye sells remote yard supervision with 99.99% reporting accuracy. An AI-written weekly report that gets one number wrong undercuts that claim right in the client's inbox. So I built the small internal tool I'd expect to own as an intern. It turns the monitoring event sheet into per-site report times, has Claude draft each client's weekly summary, and then a code check tests every number, date and site name in each draft against the computed metrics before anyone would send it.</p>
-      <p>Start with <strong>Weekly summaries</strong>: ${passCount} of ${checked.length} Claude drafts passed, and the hand-made bad draft at the bottom shows what a fail looks like. <strong>Ops</strong> and <strong>Customer success</strong> show the metrics, and <strong>Alerts</strong> shows the Slack and Zoho Desk payloads a severe event would produce. Nothing is sent, and every site, account and event here is mock data I generated. I don't know how Birdseye's real systems work. This is my reading of the job posting.</p>
+      <p>Start with <strong>Weekly summaries</strong>: ${passCount} of ${checked.length} Claude drafts passed. The other ${checked.length - passCount} describe the slowest reports backwards, and the check points to the exact sentence. <strong>Ops</strong> and <strong>Customer success</strong> show the metrics, and <strong>Alerts</strong> shows the Slack and Zoho Desk payloads a severe event would produce. Nothing is sent, and every site, account and event here is mock data I generated. I don't know how Birdseye's real systems work. This is my reading of the job posting.</p>
       <p class="disclaimer">Built from Birdseye's public job posting and website. Not made with or for Birdseye, and Birdseye isn't involved.</p>
     </div>
   </header>`;
@@ -162,7 +158,7 @@ function draftCard(
   label: string,
 ): string {
   const r = d.result;
-  return `<article class="card draft" id="draft-${d.contract.siteId}${label.startsWith('Hand') ? '-bad' : ''}">
+  return `<article class="card draft" id="draft-${d.contract.siteId}">
     <header class="card-head">
       <div><h3>${esc(d.contract.siteName)}</h3><p class="sub">${esc(d.facts.client)} · week of ${fmtRange(SUMMARY_WEEK)}</p></div>
       <span class="verdict ${r.pass ? 'ok' : 'bad'}">${r.pass ? 'Pass' : 'Fail'}</span>
@@ -193,16 +189,11 @@ function summariesView(): string {
     </div>
     <p class="legend"><mark class="ok">green</mark> matches its metric <mark class="weak">amber</mark> matches on value only, no label next to it <mark class="bad">red</mark> mismatch. Hover or tap a mark for the detail.</p>
     <details class="note"><summary>How I tested the check itself</summary>
-      <p>The first version of the check failed all 6 drafts. I read every flag, and each one was the checker misreading correct text: "90 percent arrived within 3.1 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed the parser, added a test for each phrasing, and made it stricter in two places while I was there: an event's time to report and its date now have to belong to the same event. Then I reran it on the same saved drafts. The drafts were not regenerated or edited.</p>
+      <p>The first version of the check failed all 6 drafts, mostly by misreading correct text. "90 percent arrived within 3.1 minutes" is a correct way to state the p90, "reached you in 5.3 minutes and missed the target" is an event's time and not the target, and "6 of 247 missed it" is a count out of a total. I fixed those and added a test for each. That fix also let through "the slowest 10 percent took 4.3 minutes or less", which is backwards: the slowest tenth took that long or longer. A reviewer caught it. The check now tests which way a p90 sentence points, and it fails Claude's Ironwood and Bluewater drafts on that sentence. The drafts were never regenerated or edited.</p>
     </details>
     <div class="cards">${checked
       .map((d) => draftCard(d, `AI-drafted by Claude (<code>${esc(ai.model)}</code>), run offline on ${fmtDay(when)}, ${when.slice(0, 4)} with the Claude Code CLI. Saved as returned, not edited.`))
       .join('')}</div>
-    <h2 class="sep">What a fail looks like</h2>
-    <p>All the Claude drafts passed, so this one is hand-made. I copied the Ironwood draft and planted three mistakes: ${handMadeJson.planted
-      .map(esc)
-      .join('; ')}.</p>
-    ${draftCard(handMade, '<strong>Hand-made for this demo. Not written by Claude.</strong>')}
   </section>`;
 }
 
