@@ -1,0 +1,10 @@
+{
+  "note": "Hand-made for this demo, not written by Claude. It copies the Ironwood draft and plants three mistakes of the kind a model can make, to show what the check catches.",
+  "siteId": "S3",
+  "planted": [
+    "median written as 1.4 minutes (computed 1.7)",
+    "routine misses written as 2 (computed 6)",
+    "the unauthorized entry moved to December 3 (it was December 4; December 3 had the safety incident)"
+  ],
+  "text": "Ironwood Milton Yard had 249 reported events for the week of November 30 to December 6, 2026. There were 100 gate-ins, 106 gate-outs, 38 seal checks and 3 camera-offline events. There was also one unauthorized entry and one safety incident.\n\nRoutine reports reached you in a median of 1.4 minutes, against a contract target of 10 minutes. 97.6 percent of routine reports met the target, and only 2 missed it. Both severe events missed the 3 minute target. The unauthorized entry on December 3 was reported in 11.6 minutes."
+}

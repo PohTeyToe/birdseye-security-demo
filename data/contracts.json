@@ -1,0 +1,56 @@
+[
+  {
+    "siteId": "S1",
+    "siteName": "Kestrel Brampton DC",
+    "city": "Brampton",
+    "zohoAccountId": "57250000000014021",
+    "severeTargetMinutes": 3,
+    "routineTargetMinutes": 10,
+    "summaryCadence": "weekly"
+  },
+  {
+    "siteId": "S2",
+    "siteName": "Lakeshore Mississauga Cold Store",
+    "city": "Mississauga",
+    "zohoAccountId": "57250000000024021",
+    "severeTargetMinutes": 5,
+    "routineTargetMinutes": 15,
+    "summaryCadence": "weekly"
+  },
+  {
+    "siteId": "S3",
+    "siteName": "Ironwood Milton Yard",
+    "city": "Milton",
+    "zohoAccountId": "57250000000034021",
+    "severeTargetMinutes": 3,
+    "routineTargetMinutes": 10,
+    "summaryCadence": "weekly"
+  },
+  {
+    "siteId": "S4",
+    "siteName": "Bluewater Vaughan Terminal",
+    "city": "Vaughan",
+    "zohoAccountId": "57250000000044021",
+    "severeTargetMinutes": 5,
+    "routineTargetMinutes": 15,
+    "summaryCadence": "weekly"
+  },
+  {
+    "siteId": "S5",
+    "siteName": "Granite Line Cambridge Yard",
+    "city": "Cambridge",
+    "zohoAccountId": "57250000000054021",
+    "severeTargetMinutes": 5,
+    "routineTargetMinutes": 10,
+    "summaryCadence": "weekly"
+  },
+  {
+    "siteId": "S6",
+    "siteName": "Harbourview Hamilton Yard",
+    "city": "Hamilton",
+    "zohoAccountId": "57250000000064021",
+    "severeTargetMinutes": 3,
+    "routineTargetMinutes": 15,
+    "summaryCadence": "weekly"
+  }
+]

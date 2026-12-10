@@ -1,0 +1,210 @@
+{
+  "data": [
+    {
+      "Owner": {
+        "name": "Dana Whitlock",
+        "id": "57250000000010001",
+        "email": "dana@example.com"
+      },
+      "id": "57250000000014021",
+      "Account_Name": "Kestrel Freight",
+      "Account_Number": "ACC-1040",
+      "Account_Type": "Customer",
+      "Industry": "Transportation",
+      "Billing_City": "Brampton",
+      "Billing_State": "ON",
+      "Billing_Country": "Canada",
+      "Phone": "555-0110",
+      "Website": "https://kestrel-freight.example.com",
+      "Contract_Tier": "Gate + Perimeter",
+      "Ops_Contact_Email": "yard-ops@kestrel-freight.example.com",
+      "Created_Time": "2025-03-10T09:30:00-05:00",
+      "Modified_Time": "2026-12-01T14:05:00-05:00",
+      "Created_By": {
+        "name": "Dana Whitlock",
+        "id": "57250000000010001",
+        "email": "dana@example.com"
+      },
+      "Modified_By": {
+        "name": "Dana Whitlock",
+        "id": "57250000000010001",
+        "email": "dana@example.com"
+      },
+      "$approved": true,
+      "$editable": true
+    },
+    {
+      "Owner": {
+        "name": "Priya Natarajan",
+        "id": "57250000000020001",
+        "email": "priya@example.com"
+      },
+      "id": "57250000000024021",
+      "Account_Name": "Lakeshore Cold Storage",
+      "Account_Number": "ACC-1047",
+      "Account_Type": "Customer",
+      "Industry": "Transportation",
+      "Billing_City": "Mississauga",
+      "Billing_State": "ON",
+      "Billing_Country": "Canada",
+      "Phone": "555-0111",
+      "Website": "https://lakeshore-cold-storage.example.com",
+      "Contract_Tier": "Gate",
+      "Ops_Contact_Email": "yard-ops@lakeshore-cold-storage.example.com",
+      "Created_Time": "2025-04-11T09:30:00-05:00",
+      "Modified_Time": "2026-12-01T14:05:00-05:00",
+      "Created_By": {
+        "name": "Priya Natarajan",
+        "id": "57250000000020001",
+        "email": "priya@example.com"
+      },
+      "Modified_By": {
+        "name": "Priya Natarajan",
+        "id": "57250000000020001",
+        "email": "priya@example.com"
+      },
+      "$approved": true,
+      "$editable": true
+    },
+    {
+      "Owner": {
+        "name": "Dana Whitlock",
+        "id": "57250000000010001",
+        "email": "dana@example.com"
+      },
+      "id": "57250000000034021",
+      "Account_Name": "Ironwood Cartage",
+      "Account_Number": "ACC-1054",
+      "Account_Type": "Customer",
+      "Industry": "Transportation",
+      "Billing_City": "Milton",
+      "Billing_State": "ON",
+      "Billing_Country": "Canada",
+      "Phone": "555-0112",
+      "Website": "https://ironwood-cartage.example.com",
+      "Contract_Tier": "Gate + Perimeter",
+      "Ops_Contact_Email": "yard-ops@ironwood-cartage.example.com",
+      "Created_Time": "2025-05-12T09:30:00-05:00",
+      "Modified_Time": "2026-12-01T14:05:00-05:00",
+      "Created_By": {
+        "name": "Dana Whitlock",
+        "id": "57250000000010001",
+        "email": "dana@example.com"
+      },
+      "Modified_By": {
+        "name": "Dana Whitlock",
+        "id": "57250000000010001",
+        "email": "dana@example.com"
+      },
+      "$approved": true,
+      "$editable": true
+    },
+    {
+      "Owner": {
+        "name": "Marco Bellini",
+        "id": "57250000000030001",
+        "email": "marco@example.com"
+      },
+      "id": "57250000000044021",
+      "Account_Name": "Bluewater Distribution",
+      "Account_Number": "ACC-1061",
+      "Account_Type": "Customer",
+      "Industry": "Transportation",
+      "Billing_City": "Vaughan",
+      "Billing_State": "ON",
+      "Billing_Country": "Canada",
+      "Phone": "555-0113",
+      "Website": "https://bluewater-distribution.example.com",
+      "Contract_Tier": "Full yard",
+      "Ops_Contact_Email": "yard-ops@bluewater-distribution.example.com",
+      "Created_Time": "2025-06-13T09:30:00-05:00",
+      "Modified_Time": "2026-12-01T14:05:00-05:00",
+      "Created_By": {
+        "name": "Marco Bellini",
+        "id": "57250000000030001",
+        "email": "marco@example.com"
+      },
+      "Modified_By": {
+        "name": "Marco Bellini",
+        "id": "57250000000030001",
+        "email": "marco@example.com"
+      },
+      "$approved": true,
+      "$editable": true
+    },
+    {
+      "Owner": {
+        "name": "Priya Natarajan",
+        "id": "57250000000020001",
+        "email": "priya@example.com"
+      },
+      "id": "57250000000054021",
+      "Account_Name": "Granite Line Transport",
+      "Account_Number": "ACC-1068",
+      "Account_Type": "Customer",
+      "Industry": "Transportation",
+      "Billing_City": "Cambridge",
+      "Billing_State": "ON",
+      "Billing_Country": "Canada",
+      "Phone": "555-0114",
+      "Website": "https://granite-line-transport.example.com",
+      "Contract_Tier": "Gate",
+      "Ops_Contact_Email": "yard-ops@granite-line-transport.example.com",
+      "Created_Time": "2025-07-14T09:30:00-05:00",
+      "Modified_Time": "2026-12-01T14:05:00-05:00",
+      "Created_By": {
+        "name": "Priya Natarajan",
+        "id": "57250000000020001",
+        "email": "priya@example.com"
+      },
+      "Modified_By": {
+        "name": "Priya Natarajan",
+        "id": "57250000000020001",
+        "email": "priya@example.com"
+      },
+      "$approved": true,
+      "$editable": true
+    },
+    {
+      "Owner": {
+        "name": "Marco Bellini",
+        "id": "57250000000030001",
+        "email": "marco@example.com"
+      },
+      "id": "57250000000064021",
+      "Account_Name": "Harbourview Logistics",
+      "Account_Number": "ACC-1075",
+      "Account_Type": "Customer",
+      "Industry": "Transportation",
+      "Billing_City": "Hamilton",
+      "Billing_State": "ON",
+      "Billing_Country": "Canada",
+      "Phone": "555-0115",
+      "Website": "https://harbourview-logistics.example.com",
+      "Contract_Tier": "Full yard",
+      "Ops_Contact_Email": "yard-ops@harbourview-logistics.example.com",
+      "Created_Time": "2025-08-15T09:30:00-05:00",
+      "Modified_Time": "2026-12-01T14:05:00-05:00",
+      "Created_By": {
+        "name": "Marco Bellini",
+        "id": "57250000000030001",
+        "email": "marco@example.com"
+      },
+      "Modified_By": {
+        "name": "Marco Bellini",
+        "id": "57250000000030001",
+        "email": "marco@example.com"
+      },
+      "$approved": true,
+      "$editable": true
+    }
+  ],
+  "info": {
+    "call": false,
+    "per_page": 200,
+    "count": 6,
+    "page": 1,
+    "email": false,
+    "more_records": false
+  }
+}

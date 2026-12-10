@@ -1,0 +1,362 @@
+{
+  "note": "AI-drafted by Claude. Saved exactly as returned, not edited. Checked in the app against the computed metrics.",
+  "model": "claude-sonnet-5-5",
+  "command": "claude -p --model claude-sonnet-5-5 < prompt",
+  "generatedAt": "2026-12-10T01:12:25.549Z",
+  "week": {
+    "start": "2026-11-30",
+    "end": "2026-12-06"
+  },
+  "promptTemplate": "You write the weekly service summary that a customer success manager at a remote yard monitoring company sends to a client. Monitoring agents watch the client's yard on camera and report events to the client. The JSON below holds this week's computed facts for one site.\n\nWrite the summary as plain text in 2 short paragraphs, 90 to 150 words in total. No greeting, no sign-off, no headings, no bullet points, no markdown.\n- Name the site and the week.\n- Say how many events were reported and what kinds.\n- Say how fast routine reports reached the client compared with the contract target.\n- Cover each severe event (unauthorized entry or safety incident): its date and whether it was reported within the severe target. If there were none, say so.\n- If any report missed its target, say so plainly.\nUse only the facts in the JSON. Do not add numbers, dates, names or causes that are not there. Times are Eastern time.\nReply with the summary text only.\n\nFacts:\n{{FACTS}}",
+  "drafts": [
+    {
+      "siteId": "S1",
+      "site": "Kestrel Brampton DC",
+      "facts": {
+        "client": "Kestrel Freight",
+        "site": "Kestrel Brampton DC",
+        "week_start": "2026-11-30",
+        "week_end": "2026-12-06",
+        "times_are": "Eastern time",
+        "events_total": 408,
+        "events_by_type": {
+          "gate_in": 168,
+          "gate_out": 168,
+          "seal_check": 66,
+          "unauthorized_entry": 2,
+          "safety_incident": 2,
+          "camera_offline": 2
+        },
+        "routine_events": {
+          "count": 404,
+          "target_minutes": 10,
+          "median_minutes_to_report": 1.4,
+          "p90_minutes_to_report": 3.1,
+          "reported_within_target_pct": 99.8,
+          "missed_target": 1
+        },
+        "severe_events": {
+          "count": 4,
+          "target_minutes": 3,
+          "missed_target": 0,
+          "list": [
+            {
+              "date": "2026-11-30",
+              "time_seen": "13:39",
+              "type": "safety_incident",
+              "minutes_to_report": 1.1,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-05",
+              "time_seen": "20:08",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 2.4,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-06",
+              "time_seen": "01:59",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 2.2,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-06",
+              "time_seen": "07:41",
+              "type": "safety_incident",
+              "minutes_to_report": 2.1,
+              "within_target": true
+            }
+          ]
+        }
+      },
+      "text": "Kestrel Brampton DC had 408 events reported for the week of November 30 to December 6, 2026. Most were routine: 168 gate-ins, 168 gate-outs and 66 seal checks, plus 2 camera-offline events. Routine reports reached you in a median of 1.4 minutes, and 90 percent arrived within 3.1 minutes. The contract target is 10 minutes. 99.8 percent met it, but one routine report missed the target.\n\nThere were four severe events, and each was reported within the 3-minute severe target. Two were safety incidents, on November 30 (reported in 1.1 minutes) and December 6 (2.1 minutes). Two were unauthorized entries, on December 5 (2.4 minutes) and December 6 (2.2 minutes)."
+    },
+    {
+      "siteId": "S2",
+      "site": "Lakeshore Mississauga Cold Store",
+      "facts": {
+        "client": "Lakeshore Cold Storage",
+        "site": "Lakeshore Mississauga Cold Store",
+        "week_start": "2026-11-30",
+        "week_end": "2026-12-06",
+        "times_are": "Eastern time",
+        "events_total": 323,
+        "events_by_type": {
+          "gate_in": 133,
+          "gate_out": 130,
+          "seal_check": 53,
+          "unauthorized_entry": 5,
+          "safety_incident": 1,
+          "camera_offline": 1
+        },
+        "routine_events": {
+          "count": 317,
+          "target_minutes": 15,
+          "median_minutes_to_report": 2.1,
+          "p90_minutes_to_report": 4.4,
+          "reported_within_target_pct": 99.7,
+          "missed_target": 1
+        },
+        "severe_events": {
+          "count": 6,
+          "target_minutes": 5,
+          "missed_target": 1,
+          "list": [
+            {
+              "date": "2026-11-30",
+              "time_seen": "02:28",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 2.8,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-03",
+              "time_seen": "06:03",
+              "type": "safety_incident",
+              "minutes_to_report": 1.8,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-03",
+              "time_seen": "21:58",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 5.3,
+              "within_target": false
+            },
+            {
+              "date": "2026-12-05",
+              "time_seen": "00:31",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 2.6,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-06",
+              "time_seen": "02:05",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 4.2,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-06",
+              "time_seen": "20:32",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 2.1,
+              "within_target": true
+            }
+          ]
+        }
+      },
+      "text": "Lakeshore Mississauga Cold Store, week of November 30 to December 6, 2026. Our agents reported 323 events: 133 gate-ins, 130 gate-outs, 53 seal checks, 5 unauthorized entries, 1 safety incident and 1 camera offline. Routine reports reached you in a median of 2.1 minutes, and 90 percent arrived within 4.4 minutes, against your 15 minute target. 99.7 percent of routine reports met that target. One did not.\n\nSix events were severe, against a 5 minute target. The unauthorized entries came on November 30, December 3, December 5 and twice on December 6. The safety incident came on December 3. All were reported within target except the December 3 unauthorized entry, which reached you in 5.3 minutes and missed the target."
+    },
+    {
+      "siteId": "S3",
+      "site": "Ironwood Milton Yard",
+      "facts": {
+        "client": "Ironwood Cartage",
+        "site": "Ironwood Milton Yard",
+        "week_start": "2026-11-30",
+        "week_end": "2026-12-06",
+        "times_are": "Eastern time",
+        "events_total": 249,
+        "events_by_type": {
+          "gate_in": 100,
+          "gate_out": 106,
+          "seal_check": 38,
+          "unauthorized_entry": 1,
+          "safety_incident": 1,
+          "camera_offline": 3
+        },
+        "routine_events": {
+          "count": 247,
+          "target_minutes": 10,
+          "median_minutes_to_report": 1.7,
+          "p90_minutes_to_report": 4.3,
+          "reported_within_target_pct": 97.6,
+          "missed_target": 6
+        },
+        "severe_events": {
+          "count": 2,
+          "target_minutes": 3,
+          "missed_target": 2,
+          "list": [
+            {
+              "date": "2026-12-03",
+              "time_seen": "14:00",
+              "type": "safety_incident",
+              "minutes_to_report": 4,
+              "within_target": false
+            },
+            {
+              "date": "2026-12-04",
+              "time_seen": "19:52",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 11.6,
+              "within_target": false
+            }
+          ]
+        }
+      },
+      "text": "Ironwood Milton Yard had 249 reported events for the week of November 30 to December 6, 2026. There were 100 gate-ins, 106 gate-outs, 38 seal checks and 3 camera-offline events. There was also one unauthorized entry and one safety incident.\n\nRoutine reports reached you in a median of 1.7 minutes, against a contract target of 10 minutes. The slowest 10 percent took 4.3 minutes or less. 97.6 percent of routine reports met the target, and 6 of 247 missed it. Both severe events missed the 3 minute target. The safety incident on December 3 was reported in 4 minutes. The unauthorized entry on December 4, seen at 19:52, was reported in 11.6 minutes."
+    },
+    {
+      "siteId": "S4",
+      "site": "Bluewater Vaughan Terminal",
+      "facts": {
+        "client": "Bluewater Distribution",
+        "site": "Bluewater Vaughan Terminal",
+        "week_start": "2026-11-30",
+        "week_end": "2026-12-06",
+        "times_are": "Eastern time",
+        "events_total": 395,
+        "events_by_type": {
+          "gate_in": 158,
+          "gate_out": 172,
+          "seal_check": 63,
+          "unauthorized_entry": 1,
+          "safety_incident": 0,
+          "camera_offline": 1
+        },
+        "routine_events": {
+          "count": 394,
+          "target_minutes": 15,
+          "median_minutes_to_report": 1.6,
+          "p90_minutes_to_report": 3.5,
+          "reported_within_target_pct": 100,
+          "missed_target": 0
+        },
+        "severe_events": {
+          "count": 1,
+          "target_minutes": 5,
+          "missed_target": 0,
+          "list": [
+            {
+              "date": "2026-12-03",
+              "time_seen": "03:07",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 1,
+              "within_target": true
+            }
+          ]
+        }
+      },
+      "text": "Bluewater Vaughan Terminal had 395 reported events for the week of November 30 to December 6, 2026. They were 158 gate-ins, 172 gate-outs, 63 seal checks, 1 unauthorized entry and 1 camera offline event. There were no safety incidents.\n\nAll 394 routine reports reached you within the 15-minute target. The median was 1.6 minutes and the slowest 10 percent took 3.5 minutes or less. The one severe event was an unauthorized entry seen at 03:07 on December 3, and it was reported within 1 minute, inside the 5-minute severe target. No report missed its target this week."
+    },
+    {
+      "siteId": "S5",
+      "site": "Granite Line Cambridge Yard",
+      "facts": {
+        "client": "Granite Line Transport",
+        "site": "Granite Line Cambridge Yard",
+        "week_start": "2026-11-30",
+        "week_end": "2026-12-06",
+        "times_are": "Eastern time",
+        "events_total": 180,
+        "events_by_type": {
+          "gate_in": 72,
+          "gate_out": 68,
+          "seal_check": 36,
+          "unauthorized_entry": 2,
+          "safety_incident": 1,
+          "camera_offline": 1
+        },
+        "routine_events": {
+          "count": 177,
+          "target_minutes": 10,
+          "median_minutes_to_report": 1.3,
+          "p90_minutes_to_report": 2.8,
+          "reported_within_target_pct": 100,
+          "missed_target": 0
+        },
+        "severe_events": {
+          "count": 3,
+          "target_minutes": 5,
+          "missed_target": 0,
+          "list": [
+            {
+              "date": "2026-11-30",
+              "time_seen": "10:28",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 1.2,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-01",
+              "time_seen": "06:35",
+              "type": "safety_incident",
+              "minutes_to_report": 1.1,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-06",
+              "time_seen": "00:01",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 3.2,
+              "within_target": true
+            }
+          ]
+        }
+      },
+      "text": "Granite Line Cambridge Yard had 180 events reported for the week of November 30 to December 6, 2026. Of those, 72 were gate-ins, 68 gate-outs and 36 seal checks. There were also 2 unauthorized entries, 1 safety incident and 1 camera offline report.\n\nRoutine reports reached you in a median of 1.3 minutes, and 90 percent arrived within 2.8 minutes. The contract target is 10 minutes, and all 177 routine reports met it. All 3 severe events were reported within the 5 minute target. The unauthorized entry on November 30 took 1.2 minutes, the safety incident on December 1 took 1.1 minutes, and the unauthorized entry on December 6 took 3.2 minutes. No report missed its target this week."
+    },
+    {
+      "siteId": "S6",
+      "site": "Harbourview Hamilton Yard",
+      "facts": {
+        "client": "Harbourview Logistics",
+        "site": "Harbourview Hamilton Yard",
+        "week_start": "2026-11-30",
+        "week_end": "2026-12-06",
+        "times_are": "Eastern time",
+        "events_total": 315,
+        "events_by_type": {
+          "gate_in": 121,
+          "gate_out": 130,
+          "seal_check": 51,
+          "unauthorized_entry": 2,
+          "safety_incident": 1,
+          "camera_offline": 10
+        },
+        "routine_events": {
+          "count": 312,
+          "target_minutes": 15,
+          "median_minutes_to_report": 2.2,
+          "p90_minutes_to_report": 5.5,
+          "reported_within_target_pct": 99.4,
+          "missed_target": 2
+        },
+        "severe_events": {
+          "count": 3,
+          "target_minutes": 3,
+          "missed_target": 2,
+          "list": [
+            {
+              "date": "2026-12-02",
+              "time_seen": "19:04",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 7.4,
+              "within_target": false
+            },
+            {
+              "date": "2026-12-03",
+              "time_seen": "14:48",
+              "type": "safety_incident",
+              "minutes_to_report": 1.3,
+              "within_target": true
+            },
+            {
+              "date": "2026-12-05",
+              "time_seen": "03:54",
+              "type": "unauthorized_entry",
+              "minutes_to_report": 3.1,
+              "within_target": false
+            }
+          ]
+        }
+      },
+      "text": "Harbourview Hamilton Yard, week of November 30 to December 6, 2026. Agents reported 315 events: 121 gate-ins, 130 gate-outs, 51 seal checks, 10 camera offline events, 2 unauthorized entries and 1 safety incident. Of the 312 routine events, the median report reached you in 2.2 minutes and 90 percent arrived within 5.5 minutes, against a 15 minute target. 99.4 percent met the target and 2 missed it.\n\nThree events were severe, and the target for those is 3 minutes. The safety incident on December 3 was reported in 1.3 minutes, within target. Both unauthorized entries missed it. The one on December 2 took 7.4 minutes to report, and the one on December 5 took 3.1 minutes. In total, four reports missed their targets this week, two routine and two severe."
+    }
+  ]
+}
