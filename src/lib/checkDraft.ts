@@ -24,6 +24,8 @@ export interface Claim {
   /** Matched on value alone because no label word sat next to the number. */
   weak?: boolean;
   detail: string;
+  /** For a wrong number with exactly one fact it could mean: that fact's value. */
+  expected?: number;
 }
 
 /** A number the check did not compare to a fact, and why. */
@@ -251,8 +253,12 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
   };
   const masked = () => chars.join('');
   const claims: Claim[] = [];
-  const claim = (kind: ClaimKind, start: number, end: number, ok: boolean, detail: string, weak = false) =>
-    claims.push({ kind, text: text.slice(start, end), start, end, ok, detail, ...(weak ? { weak } : {}) });
+  const claim = (kind: ClaimKind, start: number, end: number, ok: boolean, detail: string, weak = false, expected?: number) =>
+    claims.push({
+      kind, text: text.slice(start, end), start, end, ok, detail,
+      ...(weak ? { weak } : {}),
+      ...(expected !== undefined ? { expected } : {}),
+    });
 
   const year = Number(facts.week_start.slice(0, 4));
   const severe = facts.severe_events.list;
@@ -448,6 +454,12 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
     const backClause = back.replace(/[\s,:(]+$/, '').split(/[,:()]/).pop() ?? '';
     const near = `${back} ${fwd}`;
 
+    // A minus sign right before the number ("-9 minutes"). Every figure in the log is zero or more.
+    // Any dash not glued to a letter or digit on its left counts as a minus ("-9", "(-9", '"-9'); "3-5" is a range.
+    if (!isWord && /(?:^|[^\w.,])[-\u2212]$/.test(lower.slice(Math.max(0, start - 2), start))) {
+      claim('number', start - 1, end, false, 'a negative figure; every count, time and share in the log is zero or more');
+      return;
+    }
     if (!isWord && /^\d{4}$/.test(numText) && value >= 1900 && value <= 2100) {
       claim('number', start, end, value === year, value === year ? 'year of the report' : `year should be ${year}`);
       return;
@@ -564,6 +576,7 @@ export function checkDraft(text: string, facts: SummaryFacts, allSites: SiteName
               .join(', ')}`
           : `no computed ${label ? label.replace(/_/g, ' ') + ' ' : ''}figure to back ${numText}${unitWord}`,
       weak,
+      !hit && candidates.length === 1 && scale === 1 ? candidates[0].value : undefined,
     );
   });
 

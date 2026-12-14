@@ -4,3 +4,10 @@ build/
 .env*
 .vercel/
 *.log
+
+# Internal notes and review output, never public
+BRIEF.md
+PRODUCT.md
+REVIEW.md
+_review_screenshots/
+.playwright-cli/
