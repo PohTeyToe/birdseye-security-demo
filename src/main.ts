@@ -529,6 +529,8 @@ textarea.addEventListener('input', () => {
 });
 for (const ev of ['click', 'keyup', 'select', 'focus']) textarea.addEventListener(ev, noteCaret);
 window.addEventListener('resize', fitEditor);
+// The report's serif loads after first paint; size the box again once it has.
+void document.fonts?.ready.then(fitEditor);
 
 $('.tries').addEventListener('click', (ev) => {
   const b = (ev.target as Element).closest('button');
